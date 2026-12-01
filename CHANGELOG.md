@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.6](https://github.com/forbiddenlink/trace/compare/v1.1.5...v1.1.6) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** add glob@13 override for GHSA-qxr8-q827-836c ([#142](https://github.com/forbiddenlink/trace/issues/142)) ([c17c834](https://github.com/forbiddenlink/trace/commit/c17c8342e7f58f633fb87d37c5f78e879c69ede7))
+
 ## [1.1.5](https://github.com/forbiddenlink/trace/compare/v1.1.4...v1.1.5) (2026-11-25)
 
 
