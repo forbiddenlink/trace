@@ -1,5 +1,12 @@
 import { GALLERY_EXAMPLES } from '../data/gallery';
-import { buildCodeRows, buildMarks, type PlateMark } from './TracePlate.logic';
+import {
+  buildCodeRows,
+  buildLedger,
+  buildMarks,
+  formatEntries,
+  type PlateMark,
+  summarizeEntries,
+} from './TracePlate.logic';
 
 /**
  * Signature object: a drafting "before / after" plate built from one of the repo's
@@ -40,6 +47,7 @@ export function TracePlate({ className = '' }: { className?: string }) {
   const markByLine = new Map<number, PlateMark>(marks.map((m) => [m.codeLine, m]));
   const anchorY = (m: PlateMark) =>
     m.componentName === 'Card' ? sy(m.box[0]) + 14 : (sy(m.box[0]) + sy(m.box[2])) / 2;
+  const entries = summarizeEntries(marks);
   const markedBoxes = new Set(marks.map((m) => m.box.join()));
 
   return (
@@ -143,12 +151,14 @@ export function TracePlate({ className = '' }: { className?: string }) {
           style={{ height: H }}
           aria-hidden="true"
         >
-          {marks.map((m) => {
+          {marks.map((m, i) => {
             const yl = anchorY(m);
             const yr = rowY(m.codeLine);
             return (
               <path
                 key={m.tag}
+                className="plate-stroke"
+                style={{ '--i': i } as React.CSSProperties}
                 d={`M0 ${yl} C50 ${yl}, 50 ${yr}, 100 ${yr}`}
                 fill="none"
                 stroke="var(--accent-primary)"
@@ -160,6 +170,17 @@ export function TracePlate({ className = '' }: { className?: string }) {
         </svg>
 
         {/* AFTER: the generated JSX, only the lines that matter plus elisions. */}
+        {/* Narrow screens: the curves become a vertical rail, tag -> catalog entry -> code line. */}
+        <ol className="m-0 list-none border-l-2 border-pen p-0 pl-4 lg:hidden" aria-label="Detections and the code lines they trace to">
+          {buildLedger(marks).map((r) => (
+            <li key={r.tag} className="relative flex items-baseline gap-3 py-1.5 font-mono text-xs text-ink">
+              <span aria-hidden="true" className="absolute -left-[22px] top-3 h-2 w-2 bg-pen" />
+              <span className="font-semibold text-ocean">{r.tag}</span>
+              <span>{r.componentName}</span>
+              <span className="ml-auto tabular-nums text-muted">line {r.line}</span>
+            </li>
+          ))}
+        </ol>
         <span className="annotate text-ocean lg:hidden">after · generated component</span>
         <pre
           tabIndex={0}
@@ -182,7 +203,7 @@ export function TracePlate({ className = '' }: { className?: string }) {
                   <span className="inline-flex w-6 shrink-0 items-center justify-center" aria-hidden="true">
                     {mark && (
                       <span
-                        className="grid h-4 w-4 place-items-center rounded-full text-[10px] font-semibold"
+                        className="grid h-4 w-4 place-items-center rounded-full text-xs font-semibold"
                         style={{ background: '#7FD6F2', color: '#06202E' }}
                       >
                         {mark.tag}
@@ -200,11 +221,24 @@ export function TracePlate({ className = '' }: { className?: string }) {
         </pre>
       </div>
 
-      <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 font-mono text-[11px] text-muted">
-        <span>
-          {marks.map((m) => `${m.tag} ${m.componentName}`).join(' · ')}
-        </span>
-        <span>screenshot → detection → component</span>
+      {/* Title block, bottom right like a drawing sheet. Entries are the ones this plate really used. */}
+      <figcaption className="mt-3 flex justify-end">
+        <dl
+          className="m-0 grid w-full grid-cols-[auto_1fr] border-hair border-line-strong bg-warm-white font-mono text-xs sm:w-auto sm:min-w-[420px]"
+          data-testid="plate-title-block"
+        >
+          <dt className="annotate border-b-hair border-r-hair border-line-strong px-3 py-1.5">Project</dt>
+          <dd className="m-0 border-b-hair border-line-strong px-3 py-1.5 text-ink">Trace, login form example</dd>
+          <dt className="annotate border-b-hair border-r-hair border-line-strong px-3 py-1.5">Catalog entries used</dt>
+          <dd className="m-0 border-b-hair border-line-strong px-3 py-1.5 text-ink">{formatEntries(entries)}</dd>
+          <dt className="annotate border-r-hair border-line-strong px-3 py-1.5">Sheet</dt>
+          <dd className="m-0 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 py-1.5 text-ink">
+            <span>
+              01 of 01 · {marks.length} traces
+            </span>
+            <span className="border-t-2 border-pen pt-0.5 tabular-nums text-muted">cached, no api call</span>
+          </dd>
+        </dl>
       </figcaption>
     </figure>
   );

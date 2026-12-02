@@ -37,7 +37,7 @@ export function PreviewPane({
                         Preview
                     </span>
                     {sandpack.status === 'running' && (
-                        <span className="flex items-center gap-1 text-[10px] font-semibold text-terrain">
+                        <span className="flex items-center gap-1 text-xs font-semibold text-terrain">
                             <span className="w-1.5 h-1.5 rounded-full bg-terrain animate-pulse" />
                             Live
                         </span>
