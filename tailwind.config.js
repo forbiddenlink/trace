@@ -55,7 +55,7 @@ export default {
                     light: '#E2EFE9',
                 },
                 gold: {
-                    DEFAULT: '#82590C',   // drafting ochre — warning (darkened for contrast on light)
+                    DEFAULT: '#82590C',   // drafting ochre, warning (darkened for contrast on light)
                     muted: '#C99A3A',
                     light: '#F6EFDD',
                 },
