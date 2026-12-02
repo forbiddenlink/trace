@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.7](https://github.com/forbiddenlink/trace/compare/v1.1.6...v1.1.7) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** upgrade Upstash SDKs for 2026-11 security advisories ([#144](https://github.com/forbiddenlink/trace/issues/144)) ([4e50121](https://github.com/forbiddenlink/trace/commit/4e5012109501e6215d01c2894ee96ee7d9e895bf))
+
 ## [1.1.6](https://github.com/forbiddenlink/trace/compare/v1.1.5...v1.1.6) (2026-12-01)
 
 
