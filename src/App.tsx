@@ -12,7 +12,7 @@ function App() {
         {/* Skip link: first focusable element, jumps past the chrome to the studio. */}
         <a
           href="#studio"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-warm-white focus:px-3 focus:py-1.5 focus:text-small focus:font-display focus:text-ink focus:ring-2 focus:ring-compass/40"
+          className="absolute left-4 top-3 z-50 -translate-y-[200%] rounded bg-warm-white px-3 py-2 focus:translate-y-0 focus:text-small focus:font-display focus:text-ink focus:ring-2 focus:ring-compass/40"
         >
           Skip to studio
         </a>

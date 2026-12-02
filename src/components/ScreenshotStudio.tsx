@@ -165,7 +165,7 @@ export function ConfidenceBar({ value }: { value: number }) {
           );
         })}
       </div>
-      <span className="text-[11px] font-mono tabular-nums text-graphite w-9 text-right">{pct}%</span>
+      <span className="text-xs font-mono tabular-nums text-graphite w-9 text-right">{pct}%</span>
     </div>
   );
 }
@@ -180,7 +180,7 @@ export function GroundingTag({ grounding }: { grounding: Grounding }) {
   return (
     <span
       className={cn(
-        'flex-shrink-0 rounded-sm border-hair px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider',
+        'flex-shrink-0 rounded-sm border-hair px-1.5 py-0.5 font-mono text-xs uppercase tracking-wider',
         styles,
       )}
       title={title}
@@ -359,12 +359,12 @@ function A11yScore({
               value={score}
               className={cn('font-display text-2xl font-bold leading-none', scoreColor)}
             />
-            <span className="font-mono text-[11px] text-muted">/100</span>
+            <span className="font-mono text-xs text-muted">/100</span>
           </div>
           <div className="flex flex-col gap-0.5">
             <span className="annotate">accessibility</span>
             <span
-              className="text-[11px] text-muted"
+              className="text-xs text-muted"
               title="Automated check via axe-core. Catches roughly half of WCAG issues, not a certification."
             >
               axe-core automated check{' '}
@@ -419,7 +419,7 @@ function A11yScore({
                     )}
                   </div>
                   <p className="text-xs text-graphite mt-1">{v.help}</p>
-                  <p className="text-[11px] text-muted mt-0.5 font-mono tabular-nums">
+                  <p className="text-xs text-muted mt-0.5 font-mono tabular-nums">
                     {v.nodeCount} node{v.nodeCount === 1 ? '' : 's'} affected
                   </p>
                 </li>
@@ -666,7 +666,7 @@ function DraftingCrosshair({
         style={{ left: pos.x, top: pos.y }}
       />
       <span
-        className="absolute translate-x-2 translate-y-2 whitespace-nowrap bg-compass px-1 py-0.5 font-mono text-[9px] leading-none tabular-nums text-white"
+        className="absolute translate-x-2 translate-y-2 whitespace-nowrap bg-compass px-1 py-0.5 font-mono text-xs leading-none tabular-nums text-white"
         style={{ left: pos.x, top: pos.y }}
       >
         {label ?? `${Math.round(pos.x)}, ${Math.round(pos.y)}`}
@@ -745,7 +745,7 @@ function CompareHandle() {
         whileTap={reduced ? undefined : { scale: 0.94 }}
         transition={reduced ? undefined : { type: 'spring', stiffness: 420, damping: 22 }}
       >
-        <span className="select-none font-mono text-[11px] leading-none tracking-tighter text-compass">
+        <span className="select-none font-mono text-xs leading-none tracking-tighter text-compass">
           ‹›
         </span>
       </motion.div>
@@ -846,8 +846,8 @@ function EmptyState({
             </h1>
           </div>
           <p className="max-w-md text-body text-graphite leading-relaxed">
-            Drop a UI screenshot. Trace detects each element, maps it to your
-            design-system catalog, and renders a real, editable component you can
+            Drop a UI screenshot. Trace detects each element, maps it to a built-in
+            shadcn-style catalog, and renders a real, editable component you can
             ship.
           </p>
         </div>
@@ -970,7 +970,7 @@ function EmptyState({
               <span className="annotate text-ocean">specimen gallery</span>
               <p className="mt-1.5 font-display text-h2 text-ink">Traced, ready to inspect</p>
             </div>
-            <span className="hidden sm:inline text-[11px] text-muted font-mono">
+            <span className="hidden sm:inline text-xs text-muted font-mono">
               pre-traced · no upload or key
             </span>
           </div>
@@ -990,7 +990,7 @@ function EmptyState({
                 className="spotlight group reticle flex h-full w-full flex-col gap-2.5 border-hair border-line-default bg-warm-white p-3 text-left transition-colors hover:border-compass focus:outline-none focus:ring-2 focus:ring-compass/40"
               >
                 <div className="flex items-baseline justify-between">
-                  <span className="font-mono text-[10px] tabular-nums text-compass">
+                  <span className="font-mono text-xs tabular-nums text-compass">
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <span className="annotate text-muted normal-case tracking-normal">
@@ -1014,7 +1014,7 @@ function EmptyState({
                   <span className="text-sm font-display font-semibold text-ink group-hover:text-compass">
                     {example.title}
                   </span>
-                  <span className="font-mono text-[10px] text-muted transition-colors group-hover:text-compass">
+                  <span className="font-mono text-xs text-muted transition-colors group-hover:text-compass">
                     open →
                   </span>
                 </div>
@@ -1690,7 +1690,7 @@ export function ScreenshotStudio() {
                                 detection row. */}
                             <span
                               className={cn(
-                                'absolute top-0 left-0 px-0.5 font-mono text-[8px] leading-[1.3] tabular-nums text-white sm:px-1 sm:text-[9px] sm:leading-[1.4]',
+                                'absolute top-0 left-0 px-0.5 font-mono text-[8px] leading-[1.3] tabular-nums text-white sm:px-1 sm:text-xs sm:leading-[1.4]',
                                 guessed ? 'bg-ocean' : 'bg-compass',
                               )}
                             >
@@ -1716,7 +1716,7 @@ export function ScreenshotStudio() {
               {/* Feature 3 — annotate controls: hint + clear + re-trace with notes. */}
               {annotating && (
                 <div className="mt-3 flex flex-col gap-2 border-hair border-compass/40 bg-compass/[0.04] px-3 py-2.5">
-                  <p className="text-[11px] text-graphite leading-relaxed">
+                  <p className="text-xs text-graphite leading-relaxed">
                     Draw notes or arrows. Anything you draw is treated as an instruction,
                     not part of the UI.
                   </p>
@@ -1903,7 +1903,7 @@ export function ScreenshotStudio() {
                       const pct = total ? Math.round((grounded / total) * 100) : 0;
                       return (
                         <div
-                          className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 border-b-hair border-line-default font-mono text-[11px]"
+                          className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 border-b-hair border-line-default font-mono text-xs"
                           aria-label={`Grounding: ${pct} percent grounded, ${inferred} inferred, ${guessed} guessed`}
                         >
                           <span className="uppercase tracking-wide text-muted">grounding</span>
@@ -1946,13 +1946,13 @@ export function ScreenshotStudio() {
                             <div className="flex items-baseline justify-between gap-2">
                               <span className="flex items-center gap-1.5 text-sm text-ink font-medium">
                                 {traced && (
-                                  <span className="font-mono text-[10px] tabular-nums text-compass">
+                                  <span className="font-mono text-xs tabular-nums text-compass">
                                     {String(i + 1).padStart(2, '0')}
                                   </span>
                                 )}
                                 {d.label}
                               </span>
-                              <span className="text-[11px] font-mono text-compass text-right">
+                              <span className="text-xs font-mono text-compass text-right">
                                 {d.componentName}
                                 {d.variant ? ` · ${d.variant}` : ''}
                               </span>
@@ -1980,7 +1980,7 @@ export function ScreenshotStudio() {
                                     e.stopPropagation();
                                     requestRefineForDetection(d);
                                   }}
-                                  className="font-mono text-[10px] text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 rounded disabled:opacity-50"
+                                  className="font-mono text-xs text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 rounded disabled:opacity-50"
                                 >
                                   refine →
                                 </button>
@@ -2001,7 +2001,7 @@ export function ScreenshotStudio() {
                         <div className="flex items-center justify-between">
                           <span className="annotate text-ocean">refine</span>
                           {refineCount > 0 && (
-                            <span className="font-mono text-[10px] tabular-nums text-muted">
+                            <span className="font-mono text-xs tabular-nums text-muted">
                               {refineCount} edit{refineCount === 1 ? '' : 's'}
                             </span>
                           )}
@@ -2031,7 +2031,7 @@ export function ScreenshotStudio() {
                           {isFixing ? 'Refining…' : 'Refine'}
                         </button>
                         {refineCount >= 5 && (
-                          <p className="text-[11px] text-graphite leading-relaxed">
+                          <p className="text-xs text-graphite leading-relaxed">
                             Edits can drift over a long chain.{' '}
                             <button
                               type="button"
@@ -2052,7 +2052,7 @@ export function ScreenshotStudio() {
                           {result.componentsUsed.map((c) => (
                             <span
                               key={c}
-                              className="px-2 py-0.5 rounded-sm border-hair border-ocean/30 bg-ocean/[0.06] text-ocean text-[11px] font-mono"
+                              className="px-2 py-0.5 rounded-sm border-hair border-ocean/30 bg-ocean/[0.06] text-ocean text-xs font-mono"
                             >
                               {c}
                             </span>
@@ -2064,7 +2064,7 @@ export function ScreenshotStudio() {
                     {(result.repairs || result.notes) && (
                       <div className="px-4 py-3 border-t-hair border-line-default flex flex-col gap-1.5">
                         {result.repairs ? (
-                          <p className="text-[11px] text-muted font-mono tabular-nums">
+                          <p className="text-xs text-muted font-mono tabular-nums">
                             auto-repaired {result.repairs} time{result.repairs === 1 ? '' : 's'} before compiling
                           </p>
                         ) : null}

@@ -79,3 +79,41 @@ export function buildCodeRows(jsx: string, marks: PlateMark[], head: number, con
   }
   return rows;
 }
+
+export interface EntrySummary {
+  name: string;
+  count: number;
+  tags: string[];
+}
+
+/** Group marks by catalog entry, in first-use order, so the plate names what it really used. */
+export function summarizeEntries(marks: PlateMark[]): EntrySummary[] {
+  const out: EntrySummary[] = [];
+  for (const m of marks) {
+    const hit = out.find((e) => e.name === m.componentName);
+    if (hit) {
+      hit.count += 1;
+      hit.tags.push(m.tag);
+    } else {
+      out.push({ name: m.componentName, count: 1, tags: [m.tag] });
+    }
+  }
+  return out;
+}
+
+export function formatEntries(entries: EntrySummary[]): string {
+  if (entries.length === 0) return 'none';
+  return entries.map((e) => (e.count > 1 ? `${e.name} x${e.count}` : e.name)).join(', ');
+}
+
+export interface LedgerRow {
+  tag: string;
+  componentName: string;
+  /** One-based line number in the generated component. */
+  line: number;
+}
+
+/** Compact tag -> entry -> code line list, used as the vertical rail on narrow screens. */
+export function buildLedger(marks: PlateMark[]): LedgerRow[] {
+  return marks.map((m) => ({ tag: m.tag, componentName: m.componentName, line: m.codeLine + 1 }));
+}

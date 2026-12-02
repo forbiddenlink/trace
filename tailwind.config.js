@@ -55,9 +55,15 @@ export default {
                     light: '#E2EFE9',
                 },
                 gold: {
-                    DEFAULT: '#9A6B12',   // drafting ochre — warning (darkened for contrast on light)
+                    DEFAULT: '#82590C',   // drafting ochre — warning (darkened for contrast on light)
                     muted: '#C99A3A',
                     light: '#F6EFDD',
+                },
+
+                // ── Pen: vermilion, fills/rules only; pen.text passes 4.5:1 on vellum ──
+                pen: {
+                    DEFAULT: '#E8412C',
+                    text: '#C02611',
                 },
 
                 // ── Construction-line ink (the line-work motif) ──
@@ -68,7 +74,7 @@ export default {
             fontFamily: {
                 // Display = refined technical grotesque. Body = clean humanist sans.
                 // Mono reserved for code + raw numeric data only.
-                display: ["'Space Grotesk'", 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                display: ["'B612'", 'ui-sans-serif', 'system-ui', 'sans-serif'],
                 body: ["'Public Sans'", 'ui-sans-serif', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
                 mono: ["'JetBrains Mono'", "'Fira Code'", 'monospace'],
             },
@@ -82,11 +88,11 @@ export default {
                 'h1': ['clamp(1.5rem, 3vw, 2rem)', { lineHeight: '1.12', fontWeight: '600', letterSpacing: '-0.015em' }],
                 'h2': ['clamp(1.2rem, 2.4vw, 1.5rem)', { lineHeight: '1.2', fontWeight: '600', letterSpacing: '-0.01em' }],
                 'h3': ['1.0625rem', { lineHeight: '1.3', fontWeight: '600' }],
-                'body': ['clamp(0.875rem, 1.4vw, 0.9375rem)', { lineHeight: '1.6', fontWeight: '400' }],
-                'small': ['0.8125rem', { lineHeight: '1.5', fontWeight: '450' }],
-                'caption': ['0.6875rem', { lineHeight: '1.35', fontWeight: '600' }],
+                'body': ['1rem', { lineHeight: '1.6', fontWeight: '400' }],
+                'small': ['0.875rem', { lineHeight: '1.5', fontWeight: '450' }],
+                'caption': ['0.75rem', { lineHeight: '1.35', fontWeight: '600' }],
                 // Annotation label: tiny, tracked, small-caps technical tag.
-                'annotate': ['0.625rem', { lineHeight: '1.2', fontWeight: '600', letterSpacing: '0.14em' }],
+                'annotate': ['0.75rem', { lineHeight: '1.2', fontWeight: '600', letterSpacing: '0.14em' }],
             },
             spacing: {
                 '4.5': '1.125rem',
