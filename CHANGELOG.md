@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.8](https://github.com/forbiddenlink/trace/compare/v1.1.7...v1.1.8) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** raise cross-spawn and tar floors for GHSA-ghv9-86vm-4v8m and tar 8 advisories ([#147](https://github.com/forbiddenlink/trace/issues/147)) ([160ed97](https://github.com/forbiddenlink/trace/commit/160ed972adc9d491f796b5fcc18e09eb1d26baa2))
+
 ## [1.1.7](https://github.com/forbiddenlink/trace/compare/v1.1.6...v1.1.7) (2026-12-01)
 
 
