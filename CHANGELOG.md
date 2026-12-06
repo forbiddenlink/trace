@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.9](https://github.com/forbiddenlink/trace/compare/v1.1.8...v1.1.9) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** raise cross-spawn floor to 7.1.1 for GHSA-w3gc-668g-rf8f ([#149](https://github.com/forbiddenlink/trace/issues/149)) ([55c4295](https://github.com/forbiddenlink/trace/commit/55c4295b15b6784cd026a222350314e1848f22f0))
+
 ## [1.1.8](https://github.com/forbiddenlink/trace/compare/v1.1.7...v1.1.8) (2026-12-06)
 
 
