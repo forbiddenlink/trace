@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.10](https://github.com/forbiddenlink/trace/compare/v1.1.9...v1.1.10) (2026-12-07)
+
+
+### Bug Fixes
+
+* **release:** request workflows permission on the release app token ([#151](https://github.com/forbiddenlink/trace/issues/151)) ([dc38285](https://github.com/forbiddenlink/trace/commit/dc382856c63a25eaf1c1500be8b41a71cc98bc34))
+
 ## [1.1.9](https://github.com/forbiddenlink/trace/compare/v1.1.8...v1.1.9) (2026-12-06)
 
 
