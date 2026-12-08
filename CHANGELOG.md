@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.11](https://github.com/forbiddenlink/trace/compare/v1.1.10...v1.1.11) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** raise minimatch override floor to 11.0.10 ([#153](https://github.com/forbiddenlink/trace/issues/153)) ([3a40a15](https://github.com/forbiddenlink/trace/commit/3a40a15357f2e1750a1dbfbb6a3512952bdca30a))
+
 ## [1.1.10](https://github.com/forbiddenlink/trace/compare/v1.1.9...v1.1.10) (2026-12-07)
 
 
