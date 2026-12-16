@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.12](https://github.com/forbiddenlink/trace/compare/v1.1.11...v1.1.12) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** patch vite and semver advisories ([#155](https://github.com/forbiddenlink/trace/issues/155)) ([8928054](https://github.com/forbiddenlink/trace/commit/89280549e3aa4dbcbbc1b1dcbb0c60a04cf4f1bd))
+
 ## [1.1.11](https://github.com/forbiddenlink/trace/compare/v1.1.10...v1.1.11) (2026-12-08)
 
 
