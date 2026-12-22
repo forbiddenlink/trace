@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.13](https://github.com/forbiddenlink/trace/compare/v1.1.12...v1.1.13) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** move parse5 to 8.1.1 for GHSA-wp8c-jm64-5g84 ([#157](https://github.com/forbiddenlink/trace/issues/157)) ([58b85f1](https://github.com/forbiddenlink/trace/commit/58b85f18441453c2289549dd7fa8c4516f15a05c))
+
 ## [1.1.12](https://github.com/forbiddenlink/trace/compare/v1.1.11...v1.1.12) (2026-12-16)
 
 
