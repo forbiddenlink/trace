@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  candidateSizes,
-  compare,
-  contentBox,
-  describePart,
-  type MatchPart,
-  type Raster,
-  type Rect,
-} from './match';
+import { candidateSizes, compare, contentBox, describePart, type MatchPart, type Raster, type Rect, countMatches, type MatchResult, type PartResult } from './match';
 
 type Color = [number, number, number];
 const GRAY: Color = [243, 244, 246];
@@ -178,3 +170,37 @@ describe('candidateSizes', () => {
     expect(candidateSizes(120, 60)).toEqual([{ w: 280, h: 140 }]);
   });
 });
+
+describe('countMatches', () => {
+  const at = (index: number, status: PartResult['status'], rendered: Rect | null): PartResult => ({
+    index,
+    status,
+    dx: 0,
+    dy: 0,
+    scale: 1,
+    similarity: 1,
+    source: { x: 0, y: 0, w: 10, h: 10 },
+    rendered,
+  });
+  const card = { x: 0, y: 0, w: 200, h: 200 };
+  const top = { x: 10, y: 10, w: 50, h: 20 };
+  const bottom = { x: 10, y: 60, w: 50, h: 20 };
+  const count = (...parts: PartResult[]) => countMatches({ parts } as MatchResult);
+
+  it('counts the same total whether or not a container moved', () => {
+    const inside = [at(1, 'match', top), at(2, 'match', bottom)];
+    expect(count(at(0, 'group', card), ...inside)).toEqual({ matched: 3, total: 3 });
+    expect(count(at(0, 'moved', card), ...inside)).toEqual({ matched: 2, total: 3 });
+  });
+
+  it('does not call a container matched when something inside it is wrong', () => {
+    expect(
+      count(at(0, 'group', card), at(1, 'match', top), at(2, 'different', bottom)),
+    ).toEqual({ matched: 1, total: 3 });
+  });
+
+  it('leaves out parts that no element was rendered for', () => {
+    expect(count(at(0, 'match', top), at(1, 'unlinked', null))).toEqual({ matched: 1, total: 1 });
+  });
+});
+

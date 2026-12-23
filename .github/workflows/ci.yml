@@ -23,8 +23,7 @@ jobs:
       - run: pnpm test -- --run
 
   e2e:
-    # The example screenshots use Mac system fonts. Other fonts change what is measured.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -34,7 +33,7 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install chromium
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       # Fails if an example matches its screenshot worse than the saved numbers.
       - run: pnpm measure --check
