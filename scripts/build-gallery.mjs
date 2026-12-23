@@ -7,9 +7,11 @@
  *   2. Runs the REAL generation pipeline (generateFromScreenshot) once against
  *      that screenshot, capturing the full GenResult.
  *
- * Writes all results to public/examples/gallery.json.
+ * Results go to src/data/gallery.json, failed generations to src/data/gallery-failures.json.
  *
- * Run with: pnpm gallery
+ *   pnpm gallery              build the examples that have no result yet
+ *   pnpm gallery <id> [<id>]  build these again
+ *
  * Requires GOOGLE_GENERATIVE_AI_API_KEY (loaded from .env.local). The key is
  * never printed.
  *
@@ -37,7 +39,20 @@ const MOCKUPS = [
   { id: 'login-form', title: 'Login form', file: 'login-form.html' },
   { id: 'dashboard-stats', title: 'Dashboard stat cards', file: 'dashboard-stats.html' },
   { id: 'nav-sidebar', title: 'Navigation sidebar', file: 'nav-sidebar.html' },
+  { id: 'orders-table', title: 'Orders table', file: 'orders-table.html' },
+  { id: 'chat-dark', title: 'Dark chat', file: 'chat-dark.html' },
+  { id: 'product-page', title: 'Product page', file: 'product-page.html' },
+  { id: 'settings-form', title: 'Notification settings', file: 'settings-form.html' },
+  { id: 'month-calendar', title: 'Month calendar', file: 'month-calendar.html' },
+  { id: 'landing-hero', title: 'Landing page', file: 'landing-hero.html' },
+  { id: 'kanban-board', title: 'Task board', file: 'kanban-board.html' },
+  { id: 'checkout-error', title: 'Payment form with an error', file: 'checkout-error.html' },
 ];
+
+const RESULTS = resolve(root, 'src/data/gallery.json');
+const FAILURES = resolve(root, 'src/data/gallery-failures.json');
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const writeJson = (path, data) => writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
 
 const outDir = resolve(root, 'public/examples');
 mkdirSync(outDir, { recursive: true });
@@ -68,38 +83,46 @@ async function main() {
   const mod = await vite.ssrLoadModule('/api/generate.ts');
   const generateFromScreenshot = mod.generateFromScreenshot;
 
-  const browser = await chromium.launch();
-  const entries = [];
+  const asked = process.argv.slice(2);
+  const unknown = asked.filter((id) => !MOCKUPS.some((m) => m.id === id));
+  if (unknown.length) throw new Error(`No such example: ${unknown.join(', ')}`);
 
-  for (const mockup of MOCKUPS) {
-    process.stdout.write(`• ${mockup.id}: screenshotting… `);
+  const entries = new Map(readJson(RESULTS).map((e) => [e.id, e]));
+  const failures = new Map(readJson(FAILURES).map((f) => [f.id, f]));
+  const todo = MOCKUPS.filter((m) => (asked.length ? asked.includes(m.id) : !entries.has(m.id)));
+  const browser = await chromium.launch();
+  let failed = 0;
+
+  for (const mockup of todo) {
+    const { id, title } = mockup;
+    process.stdout.write(`${id}: `);
     const pngPath = await shoot(browser, mockup);
-    const base64 = readFileSync(pngPath).toString('base64');
-    const dataUrl = `data:image/png;base64,${base64}`;
-    process.stdout.write('generating… ');
-    const result = await generateFromScreenshot(dataUrl);
-    entries.push({
-      id: mockup.id,
-      title: mockup.title,
-      thumbnail: `/examples/${mockup.id}.png`,
-      result,
-    });
-    process.stdout.write(
-      `done (detections=${result.detections.length}, jsxLen=${result.jsx.length}, repairs=${result.repairs})\n`,
-    );
+    const dataUrl = `data:image/png;base64,${readFileSync(pngPath).toString('base64')}`;
+    try {
+      const result = await generateFromScreenshot(dataUrl);
+      entries.set(id, { id, title, thumbnail: `/examples/${id}.png`, result });
+      failures.delete(id);
+      console.log(`done, ${result.detections.length} detections, ${result.repairs} repairs`);
+    } catch (err) {
+      failed += 1;
+      // A failure is a result too. It is shown on the landing page, not dropped.
+      if (!entries.has(id)) failures.set(id, { id, title });
+      console.log(`failed: ${err instanceof Error ? err.message : err}`);
+    }
+    // Save as we go, so a later failure never costs a result that was paid for.
+    const inOrder = (map) => MOCKUPS.filter((m) => map.has(m.id)).map((m) => map.get(m.id));
+    writeJson(RESULTS, inOrder(entries));
+    writeJson(FAILURES, inOrder(failures));
   }
 
   await browser.close();
   await vite.close();
-
-  // Thumbnails are served statically from public/examples/<id>.png. The cached
-  // results live in src/data so TS (resolveJsonModule, `src` include) can type
-  // the import and the app bundles them with zero runtime fetch.
-  const dataDir = resolve(root, 'src/data');
-  mkdirSync(dataDir, { recursive: true });
-  const jsonPath = resolve(dataDir, 'gallery.json');
-  writeFileSync(jsonPath, `${JSON.stringify(entries, null, 2)}\n`);
-  console.log(`\nWrote ${entries.length} examples to ${jsonPath}`);
+  console.log(`\n${todo.length - failed} built, ${failed} failed. Next: pnpm measure`);
+  // Billing or quota errors fail every example. That says nothing about quality.
+  if (failed && failed === todo.length) {
+    console.error('Every example failed. Fix the cause and undo gallery-failures.json before you commit.');
+    process.exitCode = 1;
+  }
 }
 
 main().catch((err) => {

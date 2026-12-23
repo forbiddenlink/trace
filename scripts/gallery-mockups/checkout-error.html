@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      #shot { display: inline-block; }
+      #shot { width: 480px; padding: 30px; background: #fff; color: #16202c; font: 15px/1.4 system-ui, sans-serif; }
+      h1 { font-size: 24px; margin-bottom: 16px; } .e { border: 1px solid #c62828; background: #fdecec; color: #8e1b1b; padding: 12px 14px; border-radius: 6px; margin-bottom: 20px; }
+      label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 16px; } .i { display: block; margin-top: 6px; border: 1px solid #aab4c0; border-radius: 6px; padding: 11px 12px; font-weight: 400; font-size: 15px; } .bad { border: 2px solid #c62828; } label small { display: block; margin-top: 5px; color: #b71c1c; font-weight: 400; font-size: 13px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .sum { border-top: 1px solid #d5dbe2; padding-top: 14px; } .sum div { display: flex; justify-content: space-between; padding: 3px 0; } .sum div:last-child { font-weight: 700; font-size: 18px; }
+      .pay { margin-top: 18px; background: #0057d9; color: #fff; text-align: center; padding: 14px; border-radius: 6px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="shot">
+      <h1>Payment</h1>
+      <p class="e">Your card was not charged. Check the expiry date.</p>
+      <label>Name on card<span class="i">Sam Okafor</span></label>
+      <label>Card number<span class="i">4242 4242 4242 4242</span></label>
+      <div class="two"><label>Expiry<span class="i bad">02 / 21</span><small>This date has passed.</small></label><label>Security code<span class="i">123</span></label></div>
+      <div class="sum"><div><span>Subtotal</span><span>$48.00</span></div><div><span>Shipping</span><span>$6.50</span></div><div><span>Total</span><span>$54.50</span></div></div>
+      <p class="pay">Pay $54.50</p>
+    </div>
+  </body>
+</html>
