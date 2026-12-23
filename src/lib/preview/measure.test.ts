@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asProbeMessage, stripTraceIds, traceLine } from './measure';
+import { asProbeMessage, readShots, stripTraceIds, traceLine } from './measure';
 
 describe('stripTraceIds', () => {
   it('removes every form of the attribute and nothing else', () => {
@@ -27,5 +27,31 @@ describe('asProbeMessage', () => {
       type: 'trace-probe-hover',
       index: null,
     });
+  });
+});
+
+describe('readShots', () => {
+  const size = { w: 2, h: 2 };
+  const shot = (over: object = {}, raster: object = {}) => ({
+    size,
+    raster: { width: 2, height: 2, data: new Uint8ClampedArray(16), ...raster },
+    rects: { 0: { x: 0, y: 0, w: 1, h: 1 } },
+    ...over,
+  });
+
+  it('accepts what was asked for, and keeps the studio’s own size', () => {
+    expect(readShots([shot({ size: { w: 1e9, h: 1e9 } })], [size])?.[0].size).toEqual(size);
+  });
+
+  it.each([
+    ['too many shots', [shot(), shot()]],
+    ['not a shot', [null]],
+    ['another width', [shot({}, { width: 1, height: 4 })]],
+    ['too tall', [shot({}, { height: 7, data: new Uint8ClampedArray(56) })]],
+    ['pixels that do not fit the size', [shot({}, { data: new Uint8ClampedArray(4) })]],
+    ['a plain array of pixels', [shot({}, { data: Array(16).fill(0) })]],
+    ['a rectangle that is not finite', [shot({ rects: { 0: { x: NaN, y: 0, w: 1, h: 1 } } })]],
+  ])('rejects %s', (_, shots) => {
+    expect(readShots(shots, [size])).toBeNull();
   });
 });

@@ -6,7 +6,7 @@
  * disturbs the live preview.
  */
 
-import type { CandidateSize, Shot } from '../match';
+import type { CandidateSize, Raster, Rect, Shot } from '../match';
 
 export interface ProbeRequest {
   type: 'trace-measure';
@@ -17,8 +17,43 @@ export interface ProbeRequest {
 export type ProbeMessage =
   | { type: 'trace-probe-ready' }
   | { type: 'trace-probe-hover'; index: number | null }
-  | { type: 'trace-measured'; id: number; shots: Shot[] }
+  | { type: 'trace-measured'; id: number; shots: unknown[] }
   | { type: 'trace-measure-failed'; id: number; message: string };
+
+/** How much taller than the screenshot a result is drawn before it is cut off. */
+const MAX_TALLER = 3;
+
+const isCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0;
+
+const isRect = (r: Partial<Rect> | null | undefined): boolean =>
+  !!r && [r.x, r.y, r.w, r.h].every((n) => Number.isFinite(n));
+
+function isRaster(raster: Partial<Raster> | null | undefined): raster is Raster {
+  return (
+    !!raster &&
+    isCount(raster.width) &&
+    isCount(raster.height) &&
+    raster.data instanceof Uint8ClampedArray &&
+    raster.data.length === raster.width * raster.height * 4
+  );
+}
+
+/**
+ * Checks what the preview measured against what was asked for. The preview runs generated
+ * code, which can post anything, so its sizes must not decide how much work the studio does.
+ */
+export function readShots(shots: unknown[], sizes: CandidateSize[]): Shot[] | null {
+  if (shots.length !== sizes.length) return null;
+  const checked: Shot[] = [];
+  for (const [i, size] of sizes.entries()) {
+    const shot = shots[i] as Partial<Shot> | null;
+    if (!shot || !isRaster(shot.raster) || !shot.rects || typeof shot.rects !== 'object') return null;
+    if (shot.raster.width !== size.w || shot.raster.height > size.h * MAX_TALLER) return null;
+    if (!Object.values(shot.rects).every(isRect)) return null;
+    checked.push({ size, raster: shot.raster, rects: shot.rects });
+  }
+  return checked;
+}
 
 /** Reads a window message as a probe message, or null for anything else. */
 export function asProbeMessage(data: unknown): ProbeMessage | null {
@@ -165,7 +200,7 @@ async function draw(copy: HTMLElement, css: string, size: Size) {
     });
 
     // Long results scroll. Draw all of what they contain, within reason.
-    const height = Math.min(Math.max(size.h, doc.documentElement.scrollHeight), size.h * 3);
+    const height = Math.min(Math.max(size.h, doc.documentElement.scrollHeight), size.h * ${MAX_TALLER});
     const html = new XMLSerializer().serializeToString(doc.documentElement);
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="' + size.w + '" height="' + height + '">' +
