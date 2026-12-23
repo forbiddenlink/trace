@@ -8,13 +8,13 @@ Live demo: **https://trace-seven-ashen.vercel.app**
 
 ## What it does
 
-Trace turns a UI screenshot into a self-contained React + TypeScript component you can run, edit, and ship. Paste from your clipboard, drop a PNG, upload a file, or click a cached example that needs no key. Google Gemini recreates the layout as a real component, using a built-in set of shadcn-style patterns, and renders it live in an editable sandbox so you can see the result and tweak it on the spot. It also shows you what it detected and where, with the model's own estimate of how sure it was.
+Trace turns a UI screenshot into a self-contained React + TypeScript component you can run, edit, and ship. Paste from your clipboard, drop a PNG, upload a file, or click a cached example that needs no key. Google Gemini recreates the layout as a real component, using a built-in set of shadcn-style patterns, and renders it live in an editable sandbox so you can see the result and tweak it on the spot. It then measures how closely the result matches your screenshot, element by element.
 
 ## Why it's different
 
 1. **A fixed set of patterns.** The prompt carries a small catalog of shadcn-style components and variants, and the model is told to build from those. The output is one self-contained file: it does not import your design system.
-2. **Trace lines.** Animated draftsman construction lines wire each region of the screenshot to its inspector row to its place in the preview, with bidirectional hover-to-locate. The name is literal: you can see which part of the screenshot became which component.
-3. **"What the AI sees" inspector.** Every detected element gets a numbered box on the screenshot, a mapped component and variant, and a grounded, inferred, or guessed tag. The confidence number and the tag are the model's own report, not a measurement. Regions it was unsure of can be refined with one click.
+2. **A measured match.** Trace renders the component, compares it with your screenshot, and tells you how many elements match. This is a pixel comparison, not the model's opinion of its own work.
+3. **Every part is linked.** Point at an element in the screenshot to see the element it became, how far off it is ("14 px too low"), and its line of code. Fix one difference or all of them with a click, and go back to any earlier version.
 4. **Live, editable preview.** The component renders in a Sandpack sandbox (Tailwind via CDN) you can edit in place, not a static screenshot of code.
 5. **Self-repair loop.** Generated code is compile-checked and auto-fixed by re-prompting on failure. Runtime errors in the preview get a one-click "Ask Trace to fix it" that re-prompts with the error.
 6. **Accessibility score, then fix.** axe-core runs against the rendered component for a 0-100 score plus a violations list, with a one-click "Fix accessibility" that re-prompts Gemini to resolve them.
@@ -30,17 +30,16 @@ Screenshot (paste / drop / upload / cached example)
         v
 Gemini generation  (component catalog in prompt)
         |
-        +--> "What the AI sees" inspector  (bounding boxes + confidence + grounded/inferred/guessed)
-        |          ^
-        |          |  trace lines link screenshot <-> inspector <-> preview
-        v          v
+        v
 Sandpack live render  (editable React + TS, Tailwind via CDN)
+        |
+        +--> pixel comparison with the screenshot -> elements that match, and what differs
         |
         +--> axe-core accessibility score -> one-click "Fix accessibility"
         |
         +--> compile check -> self-repair (auto re-prompt on failure)
         |
-        +--> refine by prompt / draw-to-instruct / refine low-confidence regions
+        +--> refine by prompt / draw-to-instruct / fix the differences
 ```
 
 ## Tech stack
@@ -115,7 +114,7 @@ docs/         # demo.gif and audit reports
 
 ## Try it with no key
 
-Trace ships with an example gallery of preloaded UIs with cached generation results. Click any thumbnail on the empty state to load a full result (detection inspector, live preview, accessibility score) with no API key and no network call. It is the fastest way to see what Trace does.
+Trace ships with an example gallery of preloaded UIs with cached generation results. Click any thumbnail on the empty state to load a full result (measured match, live preview, accessibility score) with no API key and no network call. It is the fastest way to see what Trace does.
 
 ## Accessibility
 

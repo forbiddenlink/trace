@@ -1,4 +1,5 @@
 import { GALLERY_EXAMPLES } from '../data/gallery';
+import { stripTraceIds } from '../lib/preview/measure';
 import {
   buildCodeRows,
   buildLedger,
@@ -37,7 +38,7 @@ export function TracePlate({ className = '' }: { className?: string }) {
   if (!example) return null;
 
   const marks = buildMarks(example, DETECTIONS);
-  const rows = buildCodeRows(example.result.jsx, marks, 2, 2);
+  const rows = buildCodeRows(stripTraceIds(example.result.jsx), marks, 2, 2);
   const H = PAD * 2 + rows.length * ROW;
   const W = Math.round((H * SRC_W) / SRC_H);
   const rowOf = (line: number) => rows.findIndex((r) => r.line === line);

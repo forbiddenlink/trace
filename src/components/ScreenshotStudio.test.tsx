@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { friendlyError, getConfidenceDisplay, getGroundingMeta } from './ScreenshotStudio.logic';
+import { friendlyError } from './ScreenshotStudio.logic';
 
 describe('ScreenshotStudio helpers', () => {
   describe('friendlyError', () => {
@@ -29,39 +29,6 @@ describe('ScreenshotStudio helpers', () => {
       expect(friendlyError(500, '')).toBe(
         'Something went wrong while tracing this screenshot. Please try again.',
       );
-    });
-  });
-
-  describe('getConfidenceDisplay', () => {
-    it('rounds percent and filled tick counts from the confidence value', () => {
-      expect(getConfidenceDisplay(0.42)).toEqual({
-        clamped: 0.42,
-        pct: 42,
-        filled: 8,
-      });
-    });
-
-    it('clamps values outside the 0-1 range', () => {
-      expect(getConfidenceDisplay(-3)).toEqual({
-        clamped: 0,
-        pct: 0,
-        filled: 0,
-      });
-      expect(getConfidenceDisplay(2)).toEqual({
-        clamped: 1,
-        pct: 100,
-        filled: 20,
-      });
-    });
-  });
-
-  describe('getGroundingMeta', () => {
-    it.each([
-      ['grounded', 'The model reported a clear match to a built-in component.', 'border-terrain/40 text-terrain'],
-      ['inferred', 'The model reported a likely match.', 'border-ocean/40 text-ocean'],
-      ['guessed', 'The model reported that it was guessing.', 'border-compass/50 text-compass border-dashed'],
-    ] as const)('returns %s styling + explanation', (grounding, title, styles) => {
-      expect(getGroundingMeta(grounding)).toEqual({ title, styles });
     });
   });
 });

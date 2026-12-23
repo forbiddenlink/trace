@@ -22,7 +22,7 @@ async function loadPricingCardExample(page: Page) {
     page.getByRole('heading', { name: /Trace any screenshot into live React\./i })
   ).toBeVisible();
   await page.getByRole('button', { name: /Pricing card example/i }).click();
-  await expect(page.getByText(/what the ai sees/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Refine' })).toBeVisible();
 }
 
 test.describe('Trace - Studio empty state', () => {
@@ -61,10 +61,8 @@ test.describe('Trace - example gallery (zero-cred path)', () => {
     await failOnGenerateCall(page);
     await page.getByRole('button', { name: /Pricing card example/i }).click();
 
-    // The result view replaces the empty state: detection panel + live preview appear.
-    await expect(page.getByText(/what the ai sees/i)).toBeVisible();
-    // The detection panel lists the grounded catalog components once a result is loaded.
-    await expect(page.getByText('catalog', { exact: true })).toBeVisible();
+    // The result view replaces the empty state.
+    await expect(page.getByRole('heading', { name: 'Live result' })).toBeVisible();
 
     // The Sandpack preview toolbar (Copy code) only exists once code is rendered.
     await expect(page.getByRole('button', { name: 'Copy code' })).toBeVisible();
@@ -73,20 +71,30 @@ test.describe('Trace - example gallery (zero-cred path)', () => {
     await expect(page.getByText('Drop a screenshot here')).toHaveCount(0);
   });
 
-  test('gallery example renders bounding boxes, trace lines, and the accessibility panel', async ({
-    page,
-  }) => {
+  test('measures the match and links a part to where it ended up', async ({ page }) => {
     await loadPricingCardExample(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^\d+ of 10 elements match$/, {
+      timeout: 40_000,
+    });
+    // The loading cover must be gone, or people see a blank result.
+    await expect(page.locator('.sp-loading')).toHaveCount(0);
 
-    const boxes = page.locator('[data-testid="trace-bounding-box"]');
-    await expect(boxes.first()).toBeVisible();
-    expect(await boxes.count()).toBeGreaterThan(0);
+    await page.getByTestId('trace-target').last().focus();
+    await expect(page.getByTestId('trace-result-outline')).toBeVisible();
+    await expect(page.getByTestId('trace-link')).toBeVisible();
+    await page.getByRole('button', { name: /^Show line \d+$/ }).click();
+    await expect(page.locator('.cm-content')).toBeVisible();
 
-    const traceLines = page.locator('[data-testid="trace-lines"]');
-    await expect(traceLines).toBeAttached();
-    await expect(traceLines.locator('path').first()).toBeAttached();
+    await page.getByRole('button', { name: 'Overlay' }).click();
+    await expect(page.getByRole('slider')).toBeVisible();
+    await expect(page.getByTestId('a11y-panel')).toBeVisible();
+  });
 
-    await expect(page.locator('[data-testid="a11y-panel"]')).toBeVisible();
+  test('downloads the component as a file', async ({ page }) => {
+    await loadPricingCardExample(page);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    expect((await download).suggestedFilename()).toBe('App.tsx');
   });
 });
 
@@ -94,6 +102,7 @@ test.describe('Trace - dark mode (editor theme) persists', () => {
   test('toggling the editor theme persists across reload', async ({ page }) => {
     await loadPricingCardExample(page);
 
+    await page.getByRole('button', { name: 'Code', exact: true }).click();
     const toggle = page.getByRole('button', { name: /editor/i });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
@@ -107,6 +116,7 @@ test.describe('Trace - dark mode (editor theme) persists', () => {
 
     // The open component is restored too, so there is nothing to reopen.
     await page.reload();
+    await page.getByRole('button', { name: 'Code', exact: true }).click();
     await expect(page.getByRole('button', { name: /editor/i })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -120,7 +130,7 @@ test.describe('Trace - work is not lost', () => {
   test('an example opens at the top of the page with its heading focused', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Pricing card example/i }).click();
-    const heading = page.getByRole('heading', { level: 1, name: 'Your component' });
+    const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toBeInViewport();
     await expect(heading).toBeFocused();
   });
@@ -170,7 +180,6 @@ test.describe('Trace - work is not lost', () => {
     await expect(page.getByTestId('a11y-panel')).toContainText('axe-core', { timeout: 25_000 });
     await expect(page.getByTestId('a11y-panel')).not.toContainText('region');
     const score = page.getByLabel(/Accessibility score \d+ out of 100/);
-    console.log(await score.getAttribute('aria-label'));
     await expect(score).toHaveAttribute('aria-label', 'Accessibility score 100 out of 100');
   });
 });

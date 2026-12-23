@@ -45,8 +45,14 @@ pnpm gallery          # scripts/build-gallery.mjs: screenshots each mockup in
 
 ## Layout
 
-- `src/components/` - UI, including `ScreenshotStudio.tsx` (main flow), `TraceLines.tsx`
-  (the screenshot-to-inspector-to-preview link lines), `AmbientTrace.tsx`, `ErrorBoundary.tsx`
+- `src/components/` - UI, including `ScreenshotStudio.tsx` (main flow), `AmbientTrace.tsx`,
+  `ErrorBoundary.tsx`
+- `src/components/workspace/` - the result view: screenshot and result side by side with the
+  link line (`Stage.tsx`), differences and versions (`panels.tsx`), measuring (`useMatch.ts`)
+- `src/lib/match.ts` - compares the screenshot with the rendered component, pixel by pixel and
+  part by part; runs in `match.worker.ts`
+- `src/lib/preview/` - code that runs inside the sandbox: `a11y.ts` (axe) and `measure.ts`
+  (pictures and element positions). Treat what it posts back as untrusted input.
 - `src/lib/` - `rate-limit.ts`, small utils
 - `src/services/vision.ts` - vision/generation service glue
 - `src/data/gallery.json` + `gallery.ts` - the no-key example gallery data
@@ -77,5 +83,7 @@ Server-side (`api/generate.ts`, `vite.config.ts`): `GOOGLE_GENERATIVE_AI_API_KEY
 
 ## Gotchas
 
+- Generated code carries `data-trace="N"`, which ties an element to detection N. Copy and
+  download remove it; the sandbox needs it.
 - The accessibility score from axe-core catches roughly half of WCAG issues per the
   README; treat it as directional, not a certification.

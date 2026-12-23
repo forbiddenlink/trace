@@ -1,21 +1,26 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   SandpackProvider,
   SandpackLayout,
-  SandpackPreview,
   SandpackCodeEditor,
   UnstyledOpenInCodeSandboxButton,
   useSandpack,
+  type CodeEditorRef,
 } from '@codesandbox/sandpack-react';
-import { ReactCompareSlider, ReactCompareSliderImage } from 'react-compare-slider';
 import { cn } from '../lib/utils';
 import { blobToDataUrl, canvasToBlob, prepareImage } from '../services/vision';
 import { clearTrace, loadTrace, saveTrace } from '../lib/saved-trace';
 import { GALLERY_EXAMPLES } from '../data/gallery';
 import { SANDPACK_DEPENDENCIES } from '../lib/preview/sandpack-dependencies';
-import { TraceLines } from './TraceLines';
 import { TracePlate } from './TracePlate';
+import { MEASURE_RUNNER_SOURCE, stripTraceIds, traceLine } from '../lib/preview/measure';
+import { candidateSizes, countMatches, type Box } from '../lib/match';
+import { useMatch, type MatchState } from './workspace/useMatch';
+import { fixRequest, tracedParts, verdict, type TracedPart } from './workspace/parts';
+import { addVersion, keepEdits, type History, type Version } from './workspace/versions';
+import { LinkLine, OverlayImage, ResultFrame, SourceTargets } from './workspace/Stage';
+import { useWidth } from './workspace/useWidth';
+import { DifferencesPanel, RefinePanel } from './workspace/panels';
 import {
   A11Y_ENTRY_SOURCE,
   A11Y_RUNNER_SOURCE,
@@ -25,21 +30,22 @@ import {
   scoreBand,
   type A11yViolation,
 } from '../lib/preview/a11y';
-import {
-  friendlyError,
-  getConfidenceDisplay,
-  getGroundingMeta,
-  type Grounding,
-} from './ScreenshotStudio.logic';
+import { friendlyError } from './ScreenshotStudio.logic';
+
+const SECONDARY =
+  'min-h-10 rounded border border-line-strong px-4 text-sm font-semibold text-ink hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40';
+
+/** Sandpack starts when its layout scrolls into view. Only that is wanted, not its frame. */
+const PLAIN_LAYOUT = { display: 'block', position: 'relative', border: 0, background: 'none' } as const;
+const MEASURING: MatchState = { phase: 'measuring', last: null };
+const WHOLE_SCREENSHOT: Box = [0, 0, 1000, 1000];
 
 interface Detection {
   label: string;
   componentName: string;
   variant?: string;
-  confidence: number;
   /** [ymin, xmin, ymax, xmax] normalized 0-1000 (y first). Absent on older cached results. */
   box?: number[];
-  grounding?: Grounding;
 }
 
 interface GenResult {
@@ -134,58 +140,6 @@ async function svgDataUrlToPng(svgDataUrl: string, width: number, height: number
 }
 
 /**
- * Confidence as a fine measured tick-scale (a surveyor's gauge), not a full-width
- * progress bar. 20 hairline ticks; the filled ticks read like a precision dial.
- * The numeric value stays in mono (raw data per the type rules).
- */
-export function ConfidenceBar({ value }: { value: number }) {
-  const TICKS = 20;
-  const { pct, filled } = getConfidenceDisplay(value, TICKS);
-  return (
-    <div className="flex items-center gap-2.5" aria-label={`Confidence ${pct} percent`}>
-      <div className="flex flex-1 items-end gap-px h-3.5" aria-hidden="true">
-        {Array.from({ length: TICKS }).map((_, i) => {
-          const on = i < filled;
-          // Every 5th tick is a taller major gradation.
-          const major = i % 5 === 0;
-          return (
-            <span
-              key={i}
-              className={cn(
-                'flex-1 rounded-[0.5px] transition-colors',
-                on ? 'bg-compass' : 'bg-line-soft',
-                major ? 'h-full' : 'h-2',
-              )}
-            />
-          );
-        })}
-      </div>
-      <span className="text-xs font-mono tabular-nums text-graphite w-9 text-right">{pct}%</span>
-    </div>
-  );
-}
-
-/**
- * Honest mapping band for a detection: grounded / inferred / guessed. A tiny
- * mono chip in the inspector — guessed reads as the loudest (vermilion) so
- * uncertainty is visible, not hidden.
- */
-export function GroundingTag({ grounding }: { grounding: Grounding }) {
-  const { styles, title } = getGroundingMeta(grounding);
-  return (
-    <span
-      className={cn(
-        'flex-shrink-0 rounded-sm border-hair px-1.5 py-0.5 font-mono text-xs uppercase tracking-wider',
-        styles,
-      )}
-      title={title}
-    >
-      {grounding}
-    </span>
-  );
-}
-
-/**
  * Invisible child of SandpackProvider that listens for Sandpack compile/runtime errors
  * and surfaces an "Ask Trace to fix it" affordance that triggers a targeted repair.
  */
@@ -243,7 +197,7 @@ type A11yState =
 
 /**
  * Accessibility score badge + collapsible violations list + "Fix accessibility" action.
- * Listens for `trace-a11y` postMessages from the Sandpack iframe (keyed to the current
+ * Listens for `trace-a11y` console messages from the Sandpack iframe (keyed to the current
  * jsx so a re-render re-runs the check and the score visibly re-computes).
  */
 function A11yScore({
@@ -272,9 +226,7 @@ function A11yScore({
   useEffect(() => {
     let settled = false;
 
-    // The in-iframe runner reports via console.log; Sandpack relays iframe console
-    // to the parent through its client protocol (a raw postMessage from the sandboxed
-    // preview iframe does not reach this window).
+    // The in-iframe runner reports via console.log, which Sandpack relays to the parent.
     const unsubscribe = listen((msg) => {
       if (msg.type !== 'console' || !('log' in msg)) return;
       const logs = (msg as { log?: Array<{ data?: unknown[] }> }).log;
@@ -464,6 +416,35 @@ function EditedCodeSync({ onChange }: { onChange: (code: string) => void }) {
   return null;
 }
 
+/** Measures the live preview. Renders nothing: the studio shows the result around it. */
+function MatchProbe({
+  frameRef,
+  imageUrl,
+  boxes,
+  onSelect,
+  onMatch,
+}: {
+  frameRef: React.RefObject<HTMLElement | null>;
+  imageUrl: string | null;
+  boxes: Box[];
+  onSelect: (index: number) => void;
+  onMatch: (match: MatchState) => void;
+}) {
+  const match = useMatch(frameRef, imageUrl, boxes, onSelect);
+  useEffect(() => onMatch(match), [match, onMatch]);
+  return null;
+}
+
+/** Saves the component as a file. */
+function downloadCode(code: string): void {
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'App.tsx';
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 /** Copy the generated code to the clipboard with a transient confirmation. */
 function CopyCodeButton({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -480,7 +461,7 @@ function CopyCodeButton({ code }: { code: string }) {
     <button
       type="button"
       onClick={() => void onCopy()}
-      className="px-3 py-1.5 rounded border-hair border-line-strong text-ink text-xs font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40"
+      className={SECONDARY}
       aria-live="polite"
     >
       {copied ? 'Copied!' : 'Copy code'}
@@ -685,131 +666,6 @@ function DraftingCrosshair({
       >
         {label ?? `${Math.round(pos.x)}, ${Math.round(pos.y)}`}
       </span>
-    </div>
-  );
-}
-
-/**
- * A schematic ruler tick-strip flanking the compare frame (inline SVG). Ticks
- * repeat every 8px with a longer tick every 40px, drawn in graphite so it reads
- * like the edge of a scale rule. Resolution-independent via a userSpaceOnUse
- * pattern; decorative.
- */
-function CompareRuler({ orient }: { orient: 'h' | 'v' }) {
-  const uid = useId().replace(/[:]/g, '');
-  const id = `ruler-${orient}-${uid}`;
-  const horizontal = orient === 'h';
-  return (
-    <svg
-      className={cn('block bg-warm-white', horizontal ? 'h-4 w-full' : 'h-full w-4')}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <defs>
-        <pattern
-          id={id}
-          width={horizontal ? 40 : 16}
-          height={horizontal ? 16 : 40}
-          patternUnits="userSpaceOnUse"
-        >
-          {[0, 8, 16, 24, 32].map((n) =>
-            horizontal ? (
-              <line
-                key={n}
-                x1={n + 0.5}
-                x2={n + 0.5}
-                y1={n === 0 ? 4 : 10}
-                y2={16}
-                stroke="rgba(12,31,48,0.28)"
-                strokeWidth={1}
-              />
-            ) : (
-              <line
-                key={n}
-                y1={n + 0.5}
-                y2={n + 0.5}
-                x1={n === 0 ? 4 : 10}
-                x2={16}
-                stroke="rgba(12,31,48,0.28)"
-                strokeWidth={1}
-              />
-            ),
-          )}
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill={`url(#${id})`} />
-    </svg>
-  );
-}
-
-/**
- * The compare divider handle: a vermilion hairline with a circular grip that
- * carries a soft vermilion glow and springs on hover / drag (motion).
- * Spring + glow are gated behind prefers-reduced-motion.
- */
-function CompareHandle() {
-  const reduced = useReducedMotion();
-  return (
-    <div className="relative flex h-full flex-col items-center justify-center" style={{ cursor: 'ew-resize' }}>
-      <div className="absolute inset-y-0 w-px bg-compass/70" />
-      <motion.div
-        className="relative grid h-9 w-9 place-items-center rounded-full border border-compass bg-warm-white"
-        style={{ boxShadow: '0 0 0 3px rgba(10,107,140,0.15), 0 2px 6px rgba(12,31,48,0.15)' }}
-        whileHover={reduced ? undefined : { scale: 1.14 }}
-        whileTap={reduced ? undefined : { scale: 0.94 }}
-        transition={reduced ? undefined : { type: 'spring', stiffness: 420, damping: 22 }}
-      >
-        <span className="select-none font-mono text-xs leading-none tracking-tighter text-compass">
-          ‹›
-        </span>
-      </motion.div>
-    </div>
-  );
-}
-
-/**
- * Screenshot-vs-render proof. The input screenshot on one side, the live Sandpack
- * preview on the other, behind a draggable divider. The preview is the actual
- * rendered component (not a static snapshot), so the comparison stays live.
- * Flanked by schematic ruler tick-strips; a CAD crosshair + coordinate readout
- * tracks the cursor over the frame.
- */
-function CompareView({ imageUrl, preview }: { imageUrl: string; preview: React.ReactNode }) {
-  const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
-  const frameRef = useRef<HTMLDivElement>(null);
-
-  const onMove = (e: React.PointerEvent) => {
-    const rect = frameRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setCursor({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-  };
-
-  return (
-    <div className="grid grid-cols-[1rem_1fr] grid-rows-[1rem_1fr] bg-warm-white">
-      <div className="border-hair border-line-soft bg-warm-white" />
-      <CompareRuler orient="h" />
-      <CompareRuler orient="v" />
-      <div
-        ref={frameRef}
-        className="relative h-[480px] w-full overflow-hidden"
-        style={{ cursor: 'none' }}
-        onPointerMove={onMove}
-        onPointerLeave={() => setCursor(null)}
-      >
-        <ReactCompareSlider
-          className="h-full w-full bg-warm-white"
-          handle={<CompareHandle />}
-          itemOne={
-            <ReactCompareSliderImage
-              src={imageUrl}
-              alt="Original screenshot"
-              style={{ objectFit: 'contain', background: '#D9E9F3' }}
-            />
-          }
-          itemTwo={<div className="h-full w-full bg-white">{preview}</div>}
-        />
-        <DraftingCrosshair pos={cursor} />
-      </div>
     </div>
   );
 }
@@ -1055,28 +911,6 @@ function EmptyState({
   );
 }
 
-/**
- * True at xl+ (>=1280px), where the workspace is a three-column
- * source | preview | inspector layout. The trace lines wire those three columns
- * together and only make geometric sense side-by-side; below xl the layout stacks
- * and the lines would cut across content, so we don't draw them there. Seeded from
- * the current match so the effect never setStates synchronously.
- */
-function useThreeColumnLayout(): boolean {
-  const query = '(min-width: 1280px)';
-  const [wide, setWide] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(query);
-    const onChange = () => setWide(mq.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-  return wide;
-}
-
 /** Turn whatever `generate` caught into something worth showing. */
 function requestErrorMessage(err: unknown): string {
   // fetch rejects with a TypeError when the network is down.
@@ -1093,10 +927,9 @@ const ANNOTATION_INK = '#E8412C';
 
 export function ScreenshotStudio() {
   // Work from before a refresh, if this tab has any.
-  const [saved] = useState(() => loadTrace<GenResult>());
+  const [saved] = useState(() => loadTrace<GenResult, Version<GenResult>>());
   const [status, setStatus] = useState<Status>(saved ? 'ready' : 'idle');
   const [error, setError] = useState<string | null>(null);
-  const isThreeColumn = useThreeColumnLayout();
   const [imageUrl, setImageUrl] = useState<string | null>(saved?.imageUrl ?? null);
   const [result, setResult] = useState<GenResult | null>(saved?.result ?? null);
   // `code` is what the sandbox was started with. `currentCode` includes hand edits, and is
@@ -1108,10 +941,14 @@ export function ScreenshotStudio() {
   const requestRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  // Feature 1 — refine-with-a-prompt: the current instruction text and how many
-  // sequential refines have been applied to this result (drift guard).
   const [refineInstruction, setRefineInstruction] = useState('');
-  const [refineCount, setRefineCount] = useState(0);
+  const [history, setHistory] = useState<History<GenResult>>(
+    () =>
+      saved?.history ?? {
+        versions: saved ? [{ label: 'First trace', result: saved.result, code: saved.code }] : [],
+        current: 0,
+      },
+  );
   const refineInputRef = useRef<HTMLTextAreaElement>(null);
   // Feature 3 — draw-to-instruct: whether the annotate canvas is active over the
   // source frame, and a ref to the source <img> so we can size/composite it.
@@ -1124,30 +961,55 @@ export function ScreenshotStudio() {
   const [annotCursor, setAnnotCursor] = useState<{ x: number; y: number; label: string } | null>(
     null,
   );
-  const [rightView, setRightView] = useState<'preview' | 'code' | 'compare'>('preview');
+  const [view, setView] = useState<'side' | 'overlay' | 'code'>('side');
   const [dark, toggleDark] = useStudioTheme();
-  const [hoveredDetectionId, setHoveredDetectionId] = useState<string | null>(null);
-  // Natural pixel dimensions of the loaded source image, for the schematic
-  // dimension-line annotation under the SOURCE frame.
+  const [match, setMatch] = useState<MatchState>(MEASURING);
+  // The element under the pointer, or else the one last clicked.
+  const [selected, setSelected] = useState<number | null>(null);
+  const [cut, setCut] = useState(50);
+  // Natural pixel size of the screenshot.
   const [sourceDims, setSourceDims] = useState<{ w: number; h: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // Trace-line plumbing: the workspace is the SVG coord space; box/row refs are the
-  // line endpoints; previewRef is where lines terminate.
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const previewRef = useRef<HTMLElement>(null);
-  const boxRefs = useRef<Map<string, HTMLElement | null>>(new Map());
-  const rowRefs = useRef<Map<string, HTMLElement | null>>(new Map());
-
+  const stageRef = useRef<HTMLDivElement>(null);
+  const sourceFrameRef = useRef<HTMLDivElement>(null);
+  const resultFrameRef = useRef<HTMLDivElement>(null);
+  const [paneRef, paneWidth] = useWidth();
+  const editorRef = useRef<CodeEditorRef>(null);
+  const boxes = useMemo(
+    () => (result?.detections ?? []).map((d) => (d.box as Box | undefined) ?? WHOLE_SCREENSHOT),
+    [result],
+  );
   const hasResult = result !== null && code !== '';
   const busy = status === 'loading';
 
-  const showComponent = useCallback((next: GenResult) => {
-    setResult(next);
-    setCode(next.jsx);
-    setCurrentCode(next.jsx);
+  /** Puts a version on screen in a fresh sandbox. */
+  const showVersion = useCallback((version: Version<GenResult>) => {
+    setResult(version.result);
+    setCode(version.code);
+    setCurrentCode(version.code);
     setGeneration((n) => n + 1);
+    setMatch(MEASURING);
+    setSelected(null);
     setStatus('ready');
   }, []);
+
+  /** Records what was measured with the version it was measured on. */
+  const handleMatch = useCallback((next: MatchState) => {
+    setMatch(next);
+    if (next.phase !== 'ready') return;
+    const matched = countMatches(next.last.match);
+    setHistory((h) => ({
+      ...h,
+      versions: h.versions.map((v, i) => (i === h.current ? { ...v, matched } : v)),
+    }));
+  }, []);
+
+  const openVersion = (index: number) => {
+    if (index === history.current) return;
+    const kept = keepEdits(history, currentCode);
+    setHistory({ ...kept, current: index });
+    showVersion(kept.versions[index]);
+  };
 
   /** Drop the request in flight, if any. Its late response is then ignored. */
   const abortRequest = useCallback(() => {
@@ -1169,6 +1031,8 @@ export function ScreenshotStudio() {
         errorMessage: string;
         repairReason?: 'compile' | 'a11y' | 'refine';
       },
+      /** Name of the new version of this trace. Without one, the image starts a new trace. */
+      versionLabel?: string,
     ): Promise<boolean> => {
       abortRequest();
       const request = new AbortController();
@@ -1194,11 +1058,14 @@ export function ScreenshotStudio() {
         if (request.signal.aborted) return false;
         // Cross-fade the loading plotter → result frames where supported.
         withViewTransition(() => {
-          if (!repair) {
+          const version = { label: versionLabel ?? 'First trace', result: data, code: data.jsx };
+          if (versionLabel) {
+            setHistory((h) => addVersion(keepEdits(h, currentCode), version));
+          } else {
             setImageUrl(dataUrl);
-            setRefineCount(0);
+            setHistory({ versions: [version], current: 0 });
           }
-          showComponent(data);
+          showVersion(version);
         });
         return true;
       } catch (err) {
@@ -1208,7 +1075,7 @@ export function ScreenshotStudio() {
         return false;
       }
     },
-    [abortRequest, hasResult, showComponent],
+    [abortRequest, currentCode, hasResult, showVersion],
   );
 
   const cancel = () => {
@@ -1226,9 +1093,10 @@ export function ScreenshotStudio() {
     setError(null);
     // Show the thumbnail immediately for a snappy load.
     setImageUrl(example.thumbnail);
-    showComponent(example.result);
-    setRightView('preview');
-    setRefineCount(0);
+    const version = { label: 'First trace', result: example.result, code: example.result.jsx };
+    setHistory({ versions: [version], current: 0 });
+    showVersion(version);
+    setView('side');
     setRefineInstruction('');
     // Convert the example PNG to a base64 data URL so "Fix accessibility" and runtime
     // auto-fix can POST it to /api/generate (which rejects non-`data:` URLs). The cached
@@ -1238,57 +1106,52 @@ export function ScreenshotStudio() {
       .catch(() => {
         // Leave the thumbnail path in place; repair will surface a friendly error if used.
       });
-  }, [abortRequest, showComponent]);
+  }, [abortRequest, showVersion]);
 
   /** Runtime repair: re-POST the current image + broken jsx + the Sandpack error. */
   const handleAutoFix = (errorMessage: string) => {
     if (!imageUrl) return;
-    void generate(imageUrl, { previousJsx: currentCode, errorMessage });
+    void generate(imageUrl, { previousJsx: currentCode, errorMessage }, 'Fixed an error');
   };
 
   /** Accessibility repair: re-ask the model to fix the reported a11y violations. */
   const handleFixA11y = (violations: A11yViolation[]) => {
     if (!imageUrl || violations.length === 0) return;
-    void generate(imageUrl, {
-      previousJsx: currentCode,
-      errorMessage: formatA11yViolations(violations),
-      repairReason: 'a11y',
-    });
+    void generate(
+      imageUrl,
+      {
+        previousJsx: currentCode,
+        errorMessage: formatA11yViolations(violations),
+        repairReason: 'a11y',
+      },
+      'Fixed accessibility',
+    );
   };
 
-  /**
-   * Feature 1 — refine with a prompt: apply a user change request to the current
-   * component. The request text is only cleared, and the edit only counted, on success.
-   */
+  const refine = async (instruction: string, label: string): Promise<boolean> => {
+    if (!imageUrl || !instruction || busy) return false;
+    return generate(
+      imageUrl,
+      { previousJsx: currentCode, errorMessage: instruction, repairReason: 'refine' },
+      label,
+    );
+  };
+
+  /** The request text is only cleared on success. */
   const handleRefine = async () => {
     const instruction = refineInstruction.trim();
-    if (!imageUrl || !instruction || busy) return;
-    const ok = await generate(imageUrl, {
-      previousJsx: currentCode,
-      errorMessage: instruction,
-      repairReason: 'refine',
-    });
-    if (!ok) return;
-    setRefineCount((n) => n + 1);
-    setRefineInstruction('');
+    if (await refine(instruction, instruction)) setRefineInstruction('');
   };
 
-  /**
-   * Feature 2 — confidence-graded refine target: pre-fill the refine input with a
-   * change request aimed at a single low-confidence detection, then focus it so the
-   * user confirms/edits before submitting (fuses detection + uncertainty + refine).
-   */
-  const requestRefineForDetection = useCallback((d: Detection) => {
-    setRefineInstruction(`Make the ${d.label} match the screenshot more closely.`);
-    // Focus on the next frame so the textarea is mounted/visible first.
+  /** Fills in a request about one difference, for the user to confirm or edit. */
+  const draftFix = (part: TracedPart) => {
+    setRefineInstruction(fixRequest([part]));
     requestAnimationFrame(() => {
       const el = refineInputRef.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      }
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
     });
-  }, []);
+  };
 
   /**
    * Feature 3 — draw-to-instruct: free-draw in vermilion on a transparent canvas
@@ -1408,7 +1271,7 @@ export function ScreenshotStudio() {
     // The stroke canvas is sized to the DISPLAYED image; rescale to natural pixels.
     ctx.drawImage(strokeCanvas, 0, 0, strokeCanvas.width, strokeCanvas.height, 0, 0, out.width, out.height);
     // The drawing stays on screen until the new trace is in hand.
-    if (await generate(await canvasToBlob(out, 'image/png'))) {
+    if (await generate(await canvasToBlob(out, 'image/png'), undefined, 'Drawn notes')) {
       setAnnotating(false);
       clearAnnotations();
     }
@@ -1490,7 +1353,9 @@ export function ScreenshotStudio() {
     setCurrentCode('');
     setSourceDims(null);
     setRefineInstruction('');
-    setRefineCount(0);
+    setHistory({ versions: [], current: 0 });
+    setMatch(MEASURING);
+    setView('side');
     setAnnotating(false);
     setHasStrokes(false);
   };
@@ -1507,6 +1372,7 @@ export function ScreenshotStudio() {
       '/App.tsx': { code },
       // The a11y runner as a real preview file, imported by the entry below so it executes
       // inside the rendered iframe.
+      '/measure.ts': { code: MEASURE_RUNNER_SOURCE, hidden: true },
       '/a11y.ts': { code: A11Y_RUNNER_SOURCE, hidden: true },
       // Overriding /index.tsx (Sandpack's react-ts entry) is what makes the runner execute.
       // It also injects the Tailwind Play CDN <script>: `externalResources` would add it as a
@@ -1528,7 +1394,8 @@ export function ScreenshotStudio() {
   // Debounced because the image makes each write a few megabytes.
   useEffect(() => {
     if (!hasResult || !imageUrl) return;
-    const save = () => saveTrace({ imageUrl, result, code: currentCode });
+    const save = () => 
+      saveTrace({ imageUrl, result, code: currentCode, history: keepEdits(history, currentCode) });
     const timer = window.setTimeout(save, 400);
     // A refresh can come before the timer does.
     window.addEventListener('pagehide', save);
@@ -1536,45 +1403,101 @@ export function ScreenshotStudio() {
       window.clearTimeout(timer);
       window.removeEventListener('pagehide', save);
     };
-  }, [hasResult, imageUrl, result, currentCode]);
+  }, [hasResult, imageUrl, result, currentCode, history]);
 
-  // Stable id per detection (index-keyed: detections never reorder within a result).
-  const detectionId = (i: number) => `det-${i}`;
-  // Only detections that carry a normalized box can be wired/boxed. Cached gallery
-  // results made before the box field exist degrade gracefully (no overlay/lines).
-  const boxedDetections = (result?.detections ?? [])
-    .map((d, i) => ({ d, i }))
-    .filter(({ d }) => Array.isArray(d.box) && d.box.length === 4);
-  const tracedIds = boxedDetections.map(({ i }) => detectionId(i));
-  const guessedIds = new Set(
-    boxedDetections.filter(({ d }) => d.grounding === 'guessed').map(({ i }) => detectionId(i)),
-  );
-  // Re-measure the trace lines whenever the result identity, view, or theme changes.
-  const layoutKey = `${imageUrl ?? ''}:${tracedIds.length}:${rightView}:${dark}:${status}`;
+  const measured = match.last;
+  // Until the result is measured, both panes use the likeliest size of the screenshot.
+  const sourceSize = useMemo(() => {
+    if (measured) return measured.sourceSize;
+    const { w, h } = sourceDims ?? { w: 640, h: 480 };
+    const sizes = candidateSizes(w, h);
+    return sizes.find((size) => size.w <= paneWidth) ?? sizes[sizes.length - 1];
+  }, [measured, sourceDims, paneWidth]);
+  const resultSize = useMemo(() => {
+    if (!measured) return sourceSize;
+    const { y, h } = measured.match.renderedContent;
+    return { w: measured.size.w, h: Math.max(measured.size.h, Math.ceil(y + h) + 16) };
+  }, [measured, sourceSize]);
+  const scale = paneWidth ? Math.min(1, paneWidth / sourceSize.w, paneWidth / resultSize.w) : 1;
+
+  const parts = useMemo<TracedPart[]>(() => {
+    const labels = (result?.detections ?? []).map((d) => d.label);
+    if (measured) return tracedParts(labels, measured.match);
+    return boxes.map(([y0, x0, y1, x1], index) => ({
+      index,
+      label: labels[index],
+      status: 'unlinked',
+      difference: null,
+      rendered: null,
+      source: {
+        x: (x0 / 1000) * sourceSize.w,
+        y: (y0 / 1000) * sourceSize.h,
+        w: ((x1 - x0) / 1000) * sourceSize.w,
+        h: ((y1 - y0) / 1000) * sourceSize.h,
+      },
+    }));
+  }, [result, measured, boxes, sourceSize]);
+  const active = parts.find((p) => p.index === selected) ?? null;
+  const activeLine = active ? traceLine(currentCode, active.index) : null;
+  const tally = measured ? countMatches(measured.match) : null;
+
+  const headline = !hasResult
+    ? 'Tracing your screenshot'
+    : tally
+      ? tally.total
+        ? `${tally.matched} of ${tally.total} elements match`
+        : 'Nothing could be linked'
+      : match.phase === 'unavailable'
+        ? 'Could not measure this one'
+        : 'Measuring the match';
+
+  const showCode = (line: number) => {
+    setView('code');
+    // The editor has no size until the view changes.
+    requestAnimationFrame(() => {
+      const editor = editorRef.current?.getCodemirror();
+      if (!editor || line > editor.state.doc.lines) return;
+      const { from, to } = editor.state.doc.line(line);
+      editor.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+      editor.focus();
+    });
+  };
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto bg-parchment">
       <div className="max-w-[88rem] mx-auto px-5 py-6 md:px-8 md:py-8">
         {showWorkspace && (
-          <header className="mb-7 flex items-end justify-between gap-4 border-b-hair border-line-strong pb-5">
-            <div className="max-w-2xl">
-              <span className="annotate text-ocean">studio</span>
-              <h1 tabIndex={-1} className="font-display text-h1 text-ink mt-1.5 outline-none">
-                Your component
+          <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div>
+              <h1 tabIndex={-1} className="font-display text-h1 text-ink outline-none">
+                {headline}
               </h1>
-              <p className="text-small text-graphite mt-2 leading-relaxed">
-                Edit the code, describe a change, or paste another screenshot to start a new trace.
-              </p>
+              {measured && (
+                <p className="mt-1 text-sm text-graphite">
+                  Pixel score {measured.match.score} out of 100, compared at {measured.size.w} px wide
+                </p>
+              )}
+              <span className="sr-only" role="status">
+                {match.phase === 'ready' ? headline : ''}
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={toggleDark}
-              aria-pressed={dark}
-              title="Toggle editor theme"
-              className="flex-shrink-0 px-3 py-1.5 rounded border-hair border-line-strong text-ink text-xs font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40"
-            >
-              {dark ? '☀ Light editor' : '☾ Dark editor'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasResult && (
+                <>
+                  <CopyCodeButton code={stripTraceIds(currentCode)} />
+                  <button
+                    type="button"
+                    onClick={() => downloadCode(stripTraceIds(currentCode))}
+                    className={SECONDARY}
+                  >
+                    Download
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={reset} className={SECONDARY}>
+                New trace
+              </button>
+            </div>
           </header>
         )}
 
@@ -1633,77 +1556,81 @@ export function ScreenshotStudio() {
         )}
 
         {showWorkspace && (
-          <div
-            ref={workspaceRef}
-            className="relative grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-[18rem_minmax(0,1fr)_20rem]"
-          >
-            {/* Signature interaction: construction lines wiring source box → detection
-                row → live preview. Only renders for boxed detections (graceful degrade)
-                and only at xl+, where the three columns sit side by side; below that the
-                layout stacks and the lines would cut across content. */}
-            {result && status === 'ready' && tracedIds.length > 0 && isThreeColumn && (
-              <TraceLines
-                detectionIds={tracedIds}
-                guessedIds={guessedIds}
-                containerRef={workspaceRef}
-                boxRefs={boxRefs}
-                rowRefs={rowRefs}
-                previewRef={previewRef}
-                hoveredId={hoveredDetectionId}
-                layoutKey={layoutKey}
-              />
-            )}
-            {/* ZONE 1 · SOURCE — the input screenshot in a construction-grid frame. */}
-            <aside className="flex flex-col" aria-label="Source screenshot">
-              <div className="flex items-center justify-between mb-2">
-                <span className="annotate text-ocean">source</span>
-                <div className="flex items-center gap-3">
-                  {imageUrl && (
+          <>
+            {hasResult && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex rounded border border-line-strong p-0.5" role="group" aria-label="View">
+                  {(
+                    [
+                      ['side', 'Side by side'],
+                      ['overlay', 'Overlay'],
+                      ['code', 'Code'],
+                    ] as const
+                  ).map(([mode, label]) => (
                     <button
+                      key={mode}
                       type="button"
-                      onClick={() => {
-                        setAnnotating((v) => {
-                          if (v) clearAnnotations();
-                          return !v;
-                        });
-                      }}
-                      aria-pressed={annotating}
-                      // Hidden on small screens — drawing is a fiddly desktop affordance.
+                      onClick={() => setView(mode)}
+                      aria-pressed={view === mode}
                       className={cn(
-                        'hidden sm:inline annotate hover:text-ink',
-                        annotating ? 'text-compass' : 'text-muted',
+                        'min-h-9 rounded-[2px] px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-compass/40',
+                        view === mode ? 'bg-compass text-white' : 'text-graphite hover:bg-ink/5',
                       )}
                     >
-                      {annotating ? '✓ annotating' : '✎ annotate'}
+                      {label}
                     </button>
-                  )}
+                  ))}
+                </div>
+                {view === 'side' && (
+                  // Hidden on small screens: drawing needs room and a precise pointer.
                   <button
                     type="button"
-                    onClick={reset}
-                    className="annotate text-muted hover:text-ink"
+                    onClick={() => {
+                      if (annotating) clearAnnotations();
+                      setAnnotating(!annotating);
+                    }}
+                    aria-pressed={annotating}
+                    className={cn(SECONDARY, 'hidden sm:block', annotating && 'bg-ink/10')}
                   >
-                    + new
+                    {annotating ? 'Stop drawing' : 'Draw notes on the screenshot'}
                   </button>
-                </div>
-              </div>
-              <div
-                className={cn(
-                  'reticle draft-plate border-hair border-line-default p-3',
-                  status === 'ready' && 'reticle-lock',
                 )}
+                {view === 'code' && (
+                  <button type="button" onClick={toggleDark} aria-pressed={dark} className={SECONDARY}>
+                    {dark ? 'Light editor' : 'Dark editor'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div
+              ref={stageRef}
+              className={cn(
+                'relative grid grid-cols-1 gap-x-10 gap-y-6 lg:items-start',
+                view === 'side' && 'lg:grid-cols-2',
+              )}
+            >
+              <section
+                aria-labelledby="source-heading"
+                className={cn('min-w-0', hasResult && view !== 'side' && 'hidden')}
               >
-                {imageUrl ? (
-                  <div className="relative bg-white border-hair border-line-soft">
+                <h2 id="source-heading" className="mb-1.5 text-sm font-semibold text-graphite">
+                  Screenshot
+                </h2>
+                {imageUrl && (
+                  <div
+                    ref={sourceFrameRef}
+                    className="relative bg-white shadow-md"
+                    style={{ width: sourceSize.w * scale, height: sourceSize.h * scale }}
+                  >
                     <img
                       ref={sourceImgRef}
                       src={imageUrl}
                       alt="Uploaded screenshot"
-                      className="w-full object-contain"
+                      className="h-full w-full"
                       onLoad={(e) => {
-                        const img = e.currentTarget;
-                        if (img.naturalWidth && img.naturalHeight) {
-                          setSourceDims({ w: img.naturalWidth, h: img.naturalHeight });
-                        }
+                        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                        if (w && h) setSourceDims({ w, h });
                         if (annotating) setupCanvas();
                       }}
                     />
@@ -1724,66 +1651,16 @@ export function ScreenshotStudio() {
                         <DraftingCrosshair pos={annotCursor} label={annotCursor?.label} />
                       </>
                     )}
-                    {/* Bounding boxes — positioned in PERCENT so they scale with the image.
-                        Gemini boxes are [ymin, xmin, ymax, xmax] normalized 0-1000.
-                        Hidden while annotating so they don't fight the draw layer. */}
-                    {status === 'ready' && !annotating &&
-                      boxedDetections.map(({ d, i }) => {
-                        const id = detectionId(i);
-                        const [ymin, xmin, ymax, xmax] = d.box as number[];
-                        const active = hoveredDetectionId === null || hoveredDetectionId === id;
-                        const guessed = d.grounding === 'guessed';
-                        return (
-                          <div
-                            key={id}
-                            ref={(el) => {
-                              boxRefs.current.set(id, el);
-                            }}
-                            className={cn(
-                              'absolute transition-all duration-200',
-                              guessed ? 'border-dashed' : 'border-solid',
-                              active
-                                ? 'border-compass ring-1 ring-compass/40'
-                                : 'border-compass/30',
-                            )}
-                            data-testid="trace-bounding-box"
-                            style={{
-                              left: `${xmin / 10}%`,
-                              top: `${ymin / 10}%`,
-                              width: `${(xmax - xmin) / 10}%`,
-                              height: `${(ymax - ymin) / 10}%`,
-                              borderWidth: 1,
-                            }}
-                          >
-                            {/* Index chip at the box top-left. Sits flush INSIDE the
-                                box corner (no negative overhang) so on a shrunken
-                                small-screen source it never bleeds onto a neighbouring
-                                detection row. */}
-                            <span
-                              className={cn(
-                                'absolute top-0 left-0 px-0.5 font-mono text-[8px] leading-[1.3] tabular-nums text-white sm:px-1 sm:text-xs sm:leading-[1.4]',
-                                guessed ? 'bg-ocean' : 'bg-compass',
-                              )}
-                            >
-                              {String(i + 1).padStart(2, '0')}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    {/* Schematic width dimension line: ├──── 640 × 400 px ────┤ */}
-                    {sourceDims && (
-                      <DimensionLine
-                        label={`${sourceDims.w} × ${sourceDims.h} px`}
-                        className="mt-2 px-1"
+                    {hasResult && !annotating && (
+                      <SourceTargets
+                        parts={parts}
+                        scale={scale}
+                        active={active?.index ?? null}
+                        onSelect={setSelected}
                       />
                     )}
                   </div>
-                ) : (
-                  <div className="h-32 grid place-items-center text-small text-muted">
-                    No source loaded
-                  </div>
                 )}
-              </div>
               {/* Feature 3 — annotate controls: hint + clear + re-trace with notes. */}
               {annotating && (
                 <div className="mt-3 flex flex-col gap-2 border-hair border-compass/40 bg-compass/[0.04] px-3 py-2.5">
@@ -1811,333 +1688,150 @@ export function ScreenshotStudio() {
                   </div>
                 </div>
               )}
-              {status === 'loading' && (
-                <div className="mt-3 flex items-center gap-2.5 text-graphite text-small">
-                  <div className="w-4 h-4 border-2 border-compass border-t-transparent rounded-full animate-spin" />
-                  Detecting components
-                </div>
-              )}
-            </aside>
+              </section>
 
-            {/* ZONE 2 · PREVIEW — the live render, the hero (lg: spans both cols). */}
-            <section
-              ref={previewRef}
-              className="order-first lg:order-none lg:col-span-2 xl:col-span-1 flex flex-col"
-            >
-              <div className="mb-2 flex items-center gap-3">
-                <span className="annotate text-ocean inline-block flex-shrink-0">preview · live render</span>
-                {status === 'ready' && code && (
-                  <DimensionLine label="viewport · 100%" className="flex-1" />
-                )}
-              </div>
-              <div
-                className={cn(
-                  'reticle border border-line-strong overflow-hidden min-h-[480px] bg-warm-white shadow-md',
-                  status === 'ready' && code && 'reticle-lock',
-                )}
-                style={{ viewTransitionName: 'trace-preview-frame' }}
-              >
-              {status === 'loading' && !code && (
-                <div className="flex items-center justify-center min-h-[480px]">
-                  <div className="w-full max-w-md">
-                    <PlotterSequence onCancel={cancel} />
-                  </div>
-                </div>
-              )}
-              {code && (
-                <SandpackProvider
-                  // Remount on every new generation/fix/refine. The in-iframe axe
-                  // runner only executes when the entry mounts; a hot-update of
-                  // /App.tsx would re-render the preview but never re-run the check,
-                  // leaving the score stuck. Keying on the generation forces a fresh iframe
-                  // so the accessibility score actually re-computes after a fix.
-                  key={generation}
-                  template="react-ts"
-                  theme={dark ? 'dark' : 'light'}
-                  files={sandboxFiles}
-                  customSetup={SANDPACK_SETUP}
-                >
-                  {/* Toolbar: view toggle + export actions */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b-hair border-line-default bg-warm-white px-4 py-2">
-                    <div
-                      className="inline-flex rounded-sm border-hair border-line-default p-0.5"
-                      role="group"
-                      aria-label="Preview view"
-                    >
-                      {(['preview', 'code', 'compare'] as const).map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => setRightView(mode)}
-                          aria-pressed={rightView === mode}
-                          className={cn(
-                            'px-3 py-1 rounded-[2px] text-xs font-display font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-compass/40',
-                            rightView === mode
-                              ? 'bg-compass text-white'
-                              : 'text-graphite hover:bg-ink/5',
-                          )}
-                        >
-                          {mode === 'preview' ? 'Preview' : mode === 'code' ? 'Code' : 'Compare'}
-                        </button>
-                      ))}
+              <section ref={paneRef} aria-labelledby="result-heading" className="min-w-0">
+                <h2 id="result-heading" className="mb-1.5 text-sm font-semibold text-graphite">
+                  {view === 'code' ? 'Code' : 'Live result'}
+                </h2>
+                {!code && (
+                  <div className="grid min-h-[24rem] place-items-center bg-warm-white shadow-md">
+                    <div className="w-full max-w-md">
+                      <PlotterSequence onCancel={cancel} />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <CopyCodeButton code={currentCode} />
-                      <UnstyledOpenInCodeSandboxButton className="px-3 py-1.5 rounded border-hair border-line-strong text-ink text-xs font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40">
+                  </div>
+                )}
+                {code && (
+                  <SandpackProvider
+                    // A new version gets a new iframe. The accessibility check only runs when
+                    // the entry file mounts, so a hot update would leave its score stale.
+                    key={generation}
+                    template="react-ts"
+                    theme={dark ? 'dark' : 'light'}
+                    files={sandboxFiles}
+                    customSetup={SANDPACK_SETUP}
+                  >
+                    <SandpackLayout style={PLAIN_LAYOUT}>
+                      <ResultFrame
+                        frameRef={resultFrameRef}
+                        size={resultSize}
+                        scale={scale}
+                        active={view === 'side' ? active : null}
+                        hidden={view === 'code'}
+                      >
+                        {view === 'overlay' && imageUrl && (
+                          <OverlayImage
+                            imageUrl={imageUrl}
+                            sourceSize={sourceSize}
+                            offset={measured?.match.offset ?? { x: 0, y: 0 }}
+                            width={resultSize.w}
+                            cut={cut}
+                          />
+                        )}
+                      </ResultFrame>
+                      <div className={cn('shadow-md', view !== 'code' && 'hidden')}>
+                        <SandpackCodeEditor ref={editorRef} showLineNumbers style={{ height: 560 }} />
+                      </div>
+                    </SandpackLayout>
+                    {view === 'overlay' && (
+                      <label
+                        className="mt-3 flex items-center gap-3 text-sm text-graphite"
+                        style={{ maxWidth: resultSize.w * scale }}
+                      >
+                        Result
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={cut}
+                          onChange={(e) => setCut(Number(e.target.value))}
+                          aria-label="How much of the screenshot covers the result"
+                          className="h-10 min-w-0 flex-1 accent-compass"
+                        />
+                        Screenshot
+                      </label>
+                    )}
+                    <MatchProbe
+                      frameRef={resultFrameRef}
+                      imageUrl={imageUrl}
+                      boxes={boxes}
+                      onSelect={setSelected}
+                      onMatch={handleMatch}
+                    />
+                    <EditedCodeSync onChange={setCurrentCode} />
+                    <div className="mt-4">
+                      <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
+                      <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
+                      <UnstyledOpenInCodeSandboxButton className="mt-3 text-sm font-semibold text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40">
                         Open in CodeSandbox
                       </UnstyledOpenInCodeSandboxButton>
                     </div>
-                  </div>
+                  </SandpackProvider>
+                )}
+              </section>
 
-                  {rightView === 'compare' && imageUrl ? (
-                    <>
-                      <CompareView
-                        imageUrl={imageUrl}
-                        preview={<SandpackPreview showSandpackErrorOverlay style={{ height: 480 }} />}
-                      />
-                      <p className="border-t-hair border-line-default bg-warm-white px-4 py-2 text-center text-xs text-muted">
-                        Drag the divider. Original screenshot on the left, live render on the right.
-                      </p>
-                    </>
-                  ) : (
-                    // Preview and Code are switchable full-width tabs so each gets its
-                    // own legible width (the editor was previously crammed beside the
-                    // preview in a narrow column, showing ~1 line). Both panes stay
-                    // mounted and are toggled via `display` so the running iframe — and
-                    // the a11y runner + error watcher it hosts — is never torn down on
-                    // a tab switch; only one is visible at a time.
-                    <SandpackLayout style={{ flexDirection: 'column' }}>
-                      <div
-                        style={{ display: rightView === 'preview' ? 'block' : 'none', width: '100%' }}
-                      >
-                        <SandpackPreview showSandpackErrorOverlay style={{ height: 480 }} />
-                      </div>
-                      <div
-                        style={{ display: rightView === 'code' ? 'block' : 'none', width: '100%' }}
-                      >
-                        <SandpackCodeEditor showLineNumbers style={{ height: 480 }} />
-                      </div>
-                    </SandpackLayout>
-                  )}
-                  <EditedCodeSync onChange={setCurrentCode} />
-                  <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
-                  <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
-                </SandpackProvider>
+              {view === 'side' && active && !annotating && (
+                <LinkLine
+                  part={active}
+                  scale={scale}
+                  stageRef={stageRef}
+                  sourceRef={sourceFrameRef}
+                  resultRef={resultFrameRef}
+                />
               )}
-              </div>
-            </section>
+            </div>
 
-            {/* ZONE 3 · INSPECTOR — what the AI sees: detections, catalog, notes. */}
-            <aside className="flex flex-col" aria-label="Inspector: what the AI sees">
-              <span className="annotate text-ocean mb-2 inline-block">inspector · what the ai sees</span>
-              <div className="border-hair border-line-default bg-warm-white">
-                {status === 'loading' && !result && (
-                  <div className="flex items-center gap-2.5 px-4 py-4 text-graphite text-small">
-                    <div className="w-4 h-4 border-2 border-compass border-t-transparent rounded-full animate-spin" />
-                    Reading the screenshot
+            {result && (
+              <>
+                {view === 'side' && (
+                  <div className="sticky bottom-0 z-20 mt-5 flex min-h-12 flex-wrap items-center gap-x-3 border-y border-line-strong bg-warm-white px-4 py-1.5 text-sm">
+                    {active ? (
+                      <>
+                        <span className="font-semibold text-ink">{active.label}</span>
+                        <span className={active.difference ? 'text-pen-text' : 'text-graphite'}>
+                          {measured ? verdict(active) : 'not measured yet'}
+                        </span>
+                        {activeLine && (
+                          <button
+                            type="button"
+                            onClick={() => showCode(activeLine)}
+                            className="ml-auto min-h-9 rounded px-2 font-semibold text-compass hover:bg-compass/10 focus:outline-none focus:ring-2 focus:ring-compass/40"
+                          >
+                            Show line {activeLine}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-graphite">
+                        Point at any part of the screenshot to see what it became.
+                      </span>
+                    )}
                   </div>
                 )}
-
-                {result && (
-                  <>
-                    {/* Detected-component tally, counting up on reveal. A measured
-                        readout: big figure on a vermilion gradation rule. */}
-                    <div className="relative flex items-baseline gap-2 px-4 py-3.5 border-b-hair border-line-default">
-                      <span className="absolute left-0 top-3.5 bottom-3.5 w-0.5 rounded-full bg-compass" />
-                      <CountUp
-                        value={result.detections.length}
-                        className="font-display text-2xl font-bold leading-none text-ink"
-                      />
-                      <span className="annotate normal-case tracking-normal text-muted">
-                        component{result.detections.length === 1 ? '' : 's'} detected
-                      </span>
-                    </div>
-                    {/* Trust readout: how much of the trace is grounded in the real
-                        catalog vs inferred vs guessed. Makes the inspector read like an
-                        audit, and is honest about where the model was unsure. */}
-                    {(() => {
-                      const total = result.detections.length;
-                      const grounded = result.detections.filter((d) => d.grounding === 'grounded').length;
-                      const inferred = result.detections.filter((d) => d.grounding === 'inferred').length;
-                      const guessed = result.detections.filter((d) => d.grounding === 'guessed').length;
-                      const pct = total ? Math.round((grounded / total) * 100) : 0;
-                      return (
-                        <div
-                          className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 border-b-hair border-line-default font-mono text-xs"
-                          aria-label={`Grounding: ${pct} percent grounded, ${inferred} inferred, ${guessed} guessed`}
-                        >
-                          <span className="uppercase tracking-wide text-muted">grounding</span>
-                          <span className="font-semibold text-terrain">{pct}% grounded</span>
-                          <span className="text-line-strong" aria-hidden="true">·</span>
-                          <span className="text-graphite">
-                            {grounded} grounded · {inferred} inferred · {guessed} guessed
-                          </span>
-                        </div>
-                      );
-                    })()}
-                    <ul className="flex flex-col">
-                      {result.detections.map((d, i) => {
-                        const id = detectionId(i);
-                        const traced = Array.isArray(d.box) && d.box.length === 4;
-                        const active = hoveredDetectionId === id;
-                        const dimmed = hoveredDetectionId !== null && !active;
-                        return (
-                          <li
-                            key={`${d.label}-${i}`}
-                            ref={(el) => {
-                              rowRefs.current.set(id, el);
-                            }}
-                            tabIndex={traced ? 0 : undefined}
-                            onMouseEnter={() => traced && setHoveredDetectionId(id)}
-                            onMouseLeave={() =>
-                              setHoveredDetectionId((cur) => (cur === id ? null : cur))
-                            }
-                            onFocus={() => traced && setHoveredDetectionId(id)}
-                            onBlur={() =>
-                              setHoveredDetectionId((cur) => (cur === id ? null : cur))
-                            }
-                            className={cn(
-                              'px-4 py-3 border-t-hair border-line-soft first:border-t-0 transition-colors',
-                              traced && 'cursor-pointer focus:outline-none',
-                              active && 'bg-compass/[0.06] ring-1 ring-inset ring-compass/40',
-                              dimmed && 'bg-ink/[0.035]',
-                            )}
-                          >
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="flex items-center gap-1.5 text-sm text-ink font-medium">
-                                {traced && (
-                                  <span className="font-mono text-xs tabular-nums text-compass">
-                                    {String(i + 1).padStart(2, '0')}
-                                  </span>
-                                )}
-                                {d.label}
-                              </span>
-                              <span className="text-xs font-mono text-compass text-right">
-                                {d.componentName}
-                                {d.variant ? ` · ${d.variant}` : ''}
-                              </span>
-                            </div>
-                            <div className="mt-2 flex items-center gap-2.5">
-                              <div className="flex-1">
-                                <ConfidenceBar value={d.confidence} />
-                              </div>
-                              {d.grounding && <GroundingTag grounding={d.grounding} />}
-                            </div>
-                            {/* Feature 2 — confidence-graded refine: low-confidence
-                                detections get a one-click fix that pre-fills the refine
-                                input. Fuses detection + uncertainty + refine. */}
-                            {(d.grounding === 'guessed' || d.grounding === 'inferred') && (
-                              <div className="mt-2 flex items-center justify-between gap-2">
-                                <span className="annotate normal-case tracking-normal text-muted">
-                                  {d.grounding === 'guessed'
-                                    ? "Trace wasn't sure"
-                                    : 'some uncertainty'}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    requestRefineForDetection(d);
-                                  }}
-                                  className="font-mono text-xs text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 rounded disabled:opacity-50"
-                                >
-                                  refine →
-                                </button>
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                      {result.detections.length === 0 && (
-                        <li className="px-4 py-3 text-small text-muted">No components detected.</li>
-                      )}
-                    </ul>
-
-                    {/* Feature 1 — refine with a prompt. Describe a change; Trace
-                        re-prompts the model to apply it, non-destructively. */}
-                      <div className="px-4 py-3.5 border-t-hair border-line-default flex flex-col gap-2">
-                        <div className="flex items-center justify-between">
-                          <span className="annotate text-ocean">refine</span>
-                          {refineCount > 0 && (
-                            <span className="font-mono text-xs tabular-nums text-muted">
-                              {refineCount} edit{refineCount === 1 ? '' : 's'}
-                            </span>
-                          )}
-                        </div>
-                        <textarea
-                          ref={refineInputRef}
-                          value={refineInstruction}
-                          onChange={(e) => setRefineInstruction(e.target.value)}
-                          onKeyDown={(e) => {
-                            // Cmd/Ctrl+Enter submits; plain Enter keeps a newline.
-                            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleRefine();
-                            }
-                          }}
-                          rows={2}
-                          maxLength={4000}
-                          aria-label="Describe a change"
-                          disabled={busy}
-                          placeholder="Describe a change, e.g. make the primary button green and stack the form on mobile"
-                          className="w-full resize-y rounded border-hair border-line-strong bg-warm-white px-2.5 py-2 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-60"
-                        />
-                        <button
-                          type="button"
-                          disabled={busy || !refineInstruction.trim()}
-                          onClick={() => void handleRefine()}
-                          className="self-start px-3 py-1.5 rounded bg-compass text-white text-xs font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {busy ? 'Refining…' : 'Refine'}
-                        </button>
-                        {refineCount >= 5 && (
-                          <p className="text-xs text-graphite leading-relaxed">
-                            Edits can drift over a long chain.{' '}
-                            <button
-                              type="button"
-                              onClick={reset}
-                              className="text-compass underline underline-offset-2 hover:text-compass-dark"
-                            >
-                              Start fresh?
-                            </button>
-                          </p>
-                        )}
-                      </div>
-
-                    {result.componentsUsed.length > 0 && (
-                      <div className="px-4 py-3 border-t-hair border-line-default">
-                        <p className="annotate mb-2">catalog</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {result.componentsUsed.map((c) => (
-                            <span
-                              key={c}
-                              className="px-2 py-0.5 rounded-sm border-hair border-ocean/30 bg-ocean/[0.06] text-ocean text-xs font-mono"
-                            >
-                              {c}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {(result.repairs || result.notes) && (
-                      <div className="px-4 py-3 border-t-hair border-line-default flex flex-col gap-1.5">
-                        {result.repairs ? (
-                          <p className="text-xs text-muted font-mono tabular-nums">
-                            auto-repaired {result.repairs} time{result.repairs === 1 ? '' : 's'} before compiling
-                          </p>
-                        ) : null}
-                        {result.notes && (
-                          <p className="text-xs text-graphite leading-relaxed">{result.notes}</p>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </aside>
-          </div>
+                <div className="mt-8 grid gap-x-10 gap-y-10 lg:grid-cols-2">
+                  <DifferencesPanel
+                    parts={parts}
+                    measured={measured !== null}
+                    busy={busy}
+                    active={active?.index ?? null}
+                    onSelect={setSelected}
+                    onRefine={draftFix}
+                    onFixAll={() => void refine(fixRequest(parts), 'Fixed differences')}
+                  />
+                  <RefinePanel
+                    inputRef={refineInputRef}
+                    instruction={refineInstruction}
+                    onInstruction={setRefineInstruction}
+                    onSubmit={() => void handleRefine()}
+                    busy={busy}
+                    history={history}
+                    onOpen={openVersion}
+                    notes={result.notes}
+                  />
+                </div>
+              </>
+            )}
+          </>
         )}
       </div>
     </div>
