@@ -122,6 +122,39 @@ describe('compare', () => {
     expect(describePart(m.parts[1])).toBe('looks different');
   });
 
+  it('reports different words in the same place as different', () => {
+    const rendered = card({ title: false });
+    text(rendered, TITLE, INK, 17);
+    expect(compare(card(), rendered, parts()).parts[0].status).toBe('different');
+  });
+
+  it('places a part that looks different by its pixels when the box given is off', () => {
+    const rendered = card({ title: false });
+    text(rendered, TITLE, INK, 17);
+    const [title, button] = parts();
+    const result = compare(card(), rendered, [
+      { ...title, box: { ...TITLE, y: TITLE.y - 14 } },
+      button,
+    ]);
+    expect(result.parts[0].status).toBe('different');
+    expect(Math.abs(result.parts[0].source.y - TITLE.y)).toBeLessThanOrEqual(2);
+  });
+
+  it('says a part stayed behind when everything around it moved', () => {
+    const rows = [60, 85, 110, 135].map((y) => ({ x: 60, y, w: 120, h: 12 }));
+    const draw = (by: number[]): Raster => {
+      const r = card({ title: false });
+      rows.forEach((row, i) => text(r, { ...row, y: row.y + by[i] }, INK, 3 + i * 5));
+      return r;
+    };
+    const by = [16, 16, 16, 0];
+    const result = compare(draw([0, 0, 0, 0]), draw(by), [
+      ...rows.map((row, index) => ({ index, rect: { ...row, y: row.y + by[index] }, box: row })),
+      { index: 4, rect: { x: 50, y: 50, w: 200, h: 120 }, box: { x: 50, y: 50, w: 200, h: 120 } },
+    ]);
+    expect(result.parts.map((p) => p.status)).toEqual(['match', 'match', 'match', 'moved', 'moved']);
+  });
+
   it('lowers the score when text is missing', () => {
     expect(compare(card(), card({ title: false }), []).score).toBeLessThan(90);
   });

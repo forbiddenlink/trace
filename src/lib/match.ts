@@ -68,6 +68,8 @@ const SHIFT = 2;
 /** Per-channel difference that anti-aliasing alone produces. */
 const NOISE = 1.5;
 const SAME = 0.7;
+/** Above this the element was found in the screenshot, even though it does not look the same. */
+const SEEN = 0.45;
 /** Below this, another size might explain the element better, so other sizes are tried. */
 const SURE = 0.8;
 /** A shift only counts as real when moving the element back clearly improves the fit. */
@@ -394,13 +396,25 @@ export function compare(source: Raster, rendered: Raster, parts: MatchPart[]): M
         if (other.similarity > found.similarity + MOVE_GAIN) found = other;
       }
     }
-    if (found.similarity < SAME) {
-      return { ...base, status: 'different', similarity: found.similarity };
-    }
     const dx = Math.round(-found.dx * perPx);
     const dy = Math.round(-found.dy * perPx);
     const sw = rect.w * found.scale;
     const sh = rect.h * found.scale;
+    if (found.similarity < SAME) {
+      if (found.similarity < SEEN) {
+        return { ...base, status: 'different', similarity: found.similarity };
+      }
+      // Recognizable but not the same: the pixels say where it is. The width is a guess, and
+      // the narrower one is less likely to run into the neighbors.
+      const width = Math.min(part.box.w, sw);
+      const source = {
+        x: rect.x + offset.x - dx + (rect.w - width) / 2,
+        y: rect.y + offset.y - dy + (rect.h - sh) / 2,
+        w: width,
+        h: sh,
+      };
+      return { ...base, status: 'different', similarity: found.similarity, source };
+    }
     return {
       index: part.index,
       status: found.scale !== 1 ? 'resized' : dx || dy ? 'moved' : 'match',
