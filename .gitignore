@@ -57,3 +57,6 @@ out/
 scripts/demo-capture/
 scripts/demo-capture/ already ignored above
 docs/visual-tour/
+# Playwright
+test-results/
+playwright-report/

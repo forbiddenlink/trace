@@ -184,9 +184,20 @@ function waitForAxe(): Promise<boolean> {
 }
 
 async function audit(): Promise<void> {
+  // A crashed or empty component has nothing to check. Scoring it would report a near-perfect 90+.
+  if (!document.getElementById('root')?.childElementCount) {
+    report({ type: 'trace-a11y-error', message: 'nothing rendered' });
+    return;
+  }
   const results = await window.axe!.run(document.body, {
     resultTypes: ['violations'],
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'best-practice'] },
+    // Whole-page rules. The preview renders one component, not a page, so they always fire.
+    rules: {
+      region: { enabled: false },
+      'landmark-one-main': { enabled: false },
+      'page-has-heading-one': { enabled: false },
+    },
   });
   const violations = (results.violations || []).map((v: Record<string, unknown>) => ({
     id: v.id, impact: v.impact || null, help: v.help, helpUrl: v.helpUrl, nodes: v.nodes,

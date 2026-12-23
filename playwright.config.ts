@@ -13,6 +13,7 @@ const E2E_PORT = 5174;
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
+  fullyParallel: true,
   retries: 1,
   use: {
     baseURL: `http://localhost:${E2E_PORT}`,

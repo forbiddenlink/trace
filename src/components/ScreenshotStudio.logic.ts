@@ -5,7 +5,7 @@ export function friendlyError(status: number, backendMessage: string): string {
     backendMessage,
   );
   if (safe && backendMessage) return backendMessage;
-  if (status === 413) return 'That image is too large. Please try one under 4 MB.';
+  if (status === 413) return 'That image is too large. Please try a smaller one.';
   if (status === 503) return 'Trace is temporarily unavailable. Please try again in a moment.';
   if (status === 429) return 'Too many requests right now. Please wait a moment and try again.';
   return 'Something went wrong while tracing this screenshot. Please try again.';
@@ -28,17 +28,17 @@ export function getGroundingMeta(grounding: Grounding): { styles: string; title:
   if (grounding === 'grounded') {
     return {
       styles: 'border-terrain/40 text-terrain',
-      title: 'Maps cleanly to a catalog component.',
+      title: 'The model reported a clear match to a built-in component.',
     };
   }
   if (grounding === 'inferred') {
     return {
       styles: 'border-ocean/40 text-ocean',
-      title: 'Reasonable mapping with some uncertainty.',
+      title: 'The model reported a likely match.',
     };
   }
   return {
     styles: 'border-compass/50 text-compass border-dashed',
-    title: 'Low confidence / no good catalog match.',
+    title: 'The model reported that it was guessing.',
   };
 }

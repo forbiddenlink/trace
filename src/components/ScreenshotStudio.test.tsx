@@ -13,7 +13,7 @@ describe('ScreenshotStudio helpers', () => {
     });
 
     it('maps known statuses to friendly copy', () => {
-      expect(friendlyError(413, '')).toBe('That image is too large. Please try one under 4 MB.');
+      expect(friendlyError(413, '')).toBe('That image is too large. Please try a smaller one.');
       expect(friendlyError(503, '')).toBe(
         'Trace is temporarily unavailable. Please try again in a moment.',
       );
@@ -57,9 +57,9 @@ describe('ScreenshotStudio helpers', () => {
 
   describe('getGroundingMeta', () => {
     it.each([
-      ['grounded', 'Maps cleanly to a catalog component.', 'border-terrain/40 text-terrain'],
-      ['inferred', 'Reasonable mapping with some uncertainty.', 'border-ocean/40 text-ocean'],
-      ['guessed', 'Low confidence / no good catalog match.', 'border-compass/50 text-compass border-dashed'],
+      ['grounded', 'The model reported a clear match to a built-in component.', 'border-terrain/40 text-terrain'],
+      ['inferred', 'The model reported a likely match.', 'border-ocean/40 text-ocean'],
+      ['guessed', 'The model reported that it was guessing.', 'border-compass/50 text-compass border-dashed'],
     ] as const)('returns %s styling + explanation', (grounding, title, styles) => {
       expect(getGroundingMeta(grounding)).toEqual({ title, styles });
     });
