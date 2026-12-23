@@ -120,7 +120,10 @@ export function OverlayImage({
 }) {
   const edge = (cut / 100) * width;
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div
+      data-testid="trace-overlay"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
       <div
         className="absolute inset-0 overflow-hidden"
         style={{ clipPath: `inset(0 ${width - edge}px 0 0)` }}

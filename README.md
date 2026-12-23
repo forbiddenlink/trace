@@ -99,6 +99,7 @@ pnpm test:e2e       # playwright
 pnpm lint           # eslint
 pnpm biome:check    # biome lint and format check
 pnpm gallery        # rebuild the cached example gallery
+pnpm measure        # measure each example against its screenshot, no key needed
 ```
 
 ### Project structure

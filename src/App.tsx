@@ -20,7 +20,12 @@ function App() {
         {/* Top bar: wordmark, hairline-ruled. */}
         <header className="flex items-center gap-6 px-5 h-14 border-b-hair border-line-strong bg-warm-white flex-shrink-0">
           <TraceWordmark />
-          <span className="ml-auto annotate hidden md:inline">screenshot to component</span>
+          <a
+            href="https://github.com/forbiddenlink/trace"
+            className="ml-auto rounded px-2 py-2.5 text-sm font-semibold text-graphite hover:text-compass focus:outline-none focus:ring-2 focus:ring-compass/40"
+          >
+            Source on GitHub
+          </a>
         </header>
 
         {/* View */}
@@ -29,7 +34,7 @@ function App() {
             <div className="flex items-center justify-center h-full bg-parchment">
               <div className="text-center">
                 <div className="w-10 h-10 mx-auto mb-4 border-2 border-compass border-t-transparent rounded-full animate-spin"></div>
-                <p className="annotate">loading trace</p>
+                <p className="text-sm text-graphite">Loading Trace</p>
               </div>
             </div>
           }>

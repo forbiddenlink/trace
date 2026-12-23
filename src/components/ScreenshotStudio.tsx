@@ -12,7 +12,7 @@ import { blobToDataUrl, canvasToBlob, prepareImage } from '../services/vision';
 import { clearTrace, loadTrace, saveTrace } from '../lib/saved-trace';
 import { GALLERY_EXAMPLES } from '../data/gallery';
 import { SANDPACK_DEPENDENCIES } from '../lib/preview/sandpack-dependencies';
-import { TracePlate } from './TracePlate';
+import { Landing } from './Landing';
 import { MEASURE_RUNNER_SOURCE, stripTraceIds, traceLine } from '../lib/preview/measure';
 import { candidateSizes, countMatches, type Box } from '../lib/match';
 import { useMatch, type MatchState } from './workspace/useMatch';
@@ -311,7 +311,7 @@ function A11yScore({
             <span className="font-mono text-xs text-muted">/100</span>
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="annotate">accessibility</span>
+            <span className="text-sm font-semibold text-ink">Accessibility</span>
             <span
               className="text-xs text-muted"
               title="Automated check via axe-core. Catches roughly half of WCAG issues, not a certification."
@@ -503,23 +503,6 @@ function CountUp({
   );
 }
 
-/**
- * Technical dimension line (├────┤): a horizontal hairline with end ticks and a
- * centered mono label, reading like a schematic measurement. Used to annotate the
- * SOURCE screenshot + PREVIEW frame widths. Decorative — `aria-hidden`.
- */
-function DimensionLine({ label, className }: { label: string; className?: string }) {
-  return (
-    <div className={cn('flex items-center justify-center select-none', className)} aria-hidden="true">
-      <div className="dimension-line w-full">
-        <span className="dimension-label absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap">
-          {label}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 /** The four narrated stages of a generation, in order. */
 const PLOTTER_STEPS = [
   { key: 'detecting', label: 'DETECTING', until: 0.15 },
@@ -623,18 +606,6 @@ function PlotterSequence({ onCancel }: { onCancel: () => void }) {
 }
 
 /**
- * Track the cursor across a plate for the `.spotlight` glow: write the pointer's
- * offset into --mx/--my CSS vars the ::before radial-gradient reads. Cheap, no
- * state, no re-render. Attach as onMouseMove to any element carrying `.spotlight`.
- */
-function spotlightMove(e: React.MouseEvent<HTMLElement>) {
-  const el = e.currentTarget;
-  const r = el.getBoundingClientRect();
-  el.style.setProperty('--mx', `${e.clientX - r.left}px`);
-  el.style.setProperty('--my', `${e.clientY - r.top}px`);
-}
-
-/**
  * CAD-style crosshair + live coordinate readout for the drafting frames. `pos` is
  * the cursor offset (display px) within the relative parent; null hides it. The
  * host frame sets `cursor: none` while hovering so this hairline reticle stands in
@@ -666,247 +637,6 @@ function DraftingCrosshair({
       >
         {label ?? `${Math.round(pos.x)}, ${Math.round(pos.y)}`}
       </span>
-    </div>
-  );
-}
-
-/**
- * The empty-state hero. Recomposed from "dropzone + 3 bordered cards + 2×2 grid"
- * into an editorial composition: an oversized asymmetric headline, the dropzone
- * as a precision capture plate, an ambient looping demonstration of a real trace,
- * editorial step numerals (01/02/03) over hairlines (not boxes), and the gallery
- * as annotated drafting specimen plates. One clear focal point: the capture plate
- * paired with the live demo. Generous negative space; varied scale + weight.
- */
-function EmptyState({
-  isDragging,
-  error,
-  fileInputRef,
-  onChooseFile,
-  onTrySample,
-  onFile,
-  onLoadExample,
-}: {
-  isDragging: boolean;
-  error: string | null;
-  fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onChooseFile: () => void;
-  onTrySample: () => void;
-  onFile: (file: File) => void;
-  onLoadExample: (example: (typeof GALLERY_EXAMPLES)[number]) => void;
-}) {
-  return (
-    <div className="pb-10">
-      {error && (
-        <p
-          className="mb-4 border-hair border-l-2 border-pen border-l-pen bg-warm-white px-4 py-3 text-sm font-medium text-pen-text"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
-      {/* ── HERO ─────────────────────────────────────────────────────────
-          Asymmetric two-column: editorial headline + capture instrument on the
-          left, the live ambient trace demonstration on the right. */}
-      <div className="pt-2 md:pt-6">
-        {/* Title block: a drawing cartouche. One colour, one weight pair, no accent word. */}
-        <div className="flex flex-col gap-5 border-b-hair border-line-strong pb-6 md:flex-row md:items-end md:justify-between md:gap-10">
-          <div>
-            <span className="annotate text-ocean">studio · screenshot to component</span>
-            <h1 tabIndex={-1} className="mt-3 outline-none font-display text-ink leading-[1.02] tracking-[-0.03em] text-[clamp(2.1rem,5vw,3.5rem)] font-semibold text-balance">
-              Trace any screenshot into live React.
-            </h1>
-          </div>
-          <p className="max-w-md text-body text-graphite leading-relaxed">
-            Drop a UI screenshot. Trace detects each element, maps it to a built-in
-            shadcn-style catalog, and renders a real, editable component you can
-            ship.
-          </p>
-        </div>
-
-        {/* The signature plate: a cached example, traced from screenshot to code. */}
-        <TracePlate className="mt-6" />
-
-        {/* The capture plate: a precision instrument, the visual star of the
-              left column. Reticle corners + a measurement annotation. */}
-          <div
-            onMouseMove={spotlightMove}
-            className={cn(
-              'spotlight reticle pad-margin draft-plate mt-8 border-hair px-6 py-7 md:px-7 transition-colors',
-              isDragging ? 'border-compass bg-compass/[0.05]' : 'border-line-strong',
-            )}
-          >
-            <div className="flex items-center justify-between">
-              <span className="annotate text-ocean">capture plate</span>
-              <span className="annotate text-muted normal-case tracking-normal">
-                png · paste · drop
-              </span>
-            </div>
-            <p className="mt-4 font-display text-2xl font-semibold text-ink leading-tight">
-              {isDragging ? 'Release to trace it' : 'Drop a screenshot here'}
-            </p>
-            <p className="mt-1.5 text-small text-muted">
-              Paste from your clipboard with Cmd or Ctrl plus V, or pick a file.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={onChooseFile}
-                className="px-5 py-2.5 rounded bg-compass text-white text-sm font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40"
-              >
-                Choose file
-              </button>
-              <button
-                type="button"
-                onClick={onTrySample}
-                className="px-5 py-2.5 rounded border-hair border-line-strong text-ink text-sm font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40"
-              >
-                Try a live sample
-              </button>
-            </div>
-            {/* Instant path: cached results, no key and no wait. Surfaced here in the
-                first viewport so the fastest way to see Trace is one click away (the
-                full specimen gallery still lives further down). */}
-            {GALLERY_EXAMPLES.length > 0 && (
-              <div className="mt-5">
-                <span className="annotate text-muted normal-case tracking-normal">
-                  or load an instant result, no wait:
-                </span>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {GALLERY_EXAMPLES.slice(0, 4).map((ex) => (
-                    <button
-                      key={ex.id}
-                      type="button"
-                      onClick={() => onLoadExample(ex)}
-                      className="rounded-full border-hair border-line-default px-3 py-1.5 text-xs font-display text-ink transition-colors hover:border-compass hover:text-compass focus:outline-none focus:ring-2 focus:ring-compass/40"
-                    >
-                      {ex.title}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {/* Measurement annotation: reads like a schematic dimension on the plate. */}
-            <DimensionLine label="png · jpg · webp · large images are scaled down" className="mt-7" />
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                // Clear it so picking the same file again still fires a change.
-                e.target.value = '';
-                if (file) onFile(file);
-              }}
-            />
-            <p className="mt-4 text-xs text-muted">
-              Your screenshot is sent to Google Gemini to generate the component. Trace does not
-              keep a copy.
-            </p>
-          </div>
-      </div>
-
-      {/* ── HOW IT READS — editorial numerals over hairlines, not boxes ─────── */}
-      <div className="mt-16 md:mt-24 border-t-hair border-line-strong pt-8">
-        <span className="annotate text-ocean">the method</span>
-        <div className="mt-5 grid gap-px sm:grid-cols-3 sm:divide-x sm:divide-line-soft">
-          {[
-            ['01', 'Capture', 'Trace any interface screenshot. Paste, drop, or upload.'],
-            ['02', 'Detect', 'Each element is mapped to a catalog component, with a self-reported estimate of how sure the model is.'],
-            ['03', 'Render', 'A real, editable React component renders live in a sandbox, scored for accessibility.'],
-          ].map(([n, title, desc], i) => (
-            <div key={n} className={cn('flex flex-col', i > 0 && 'sm:pl-6', 'pt-6 sm:pt-0')}>
-              {/* Oversized outline index numeral — the editorial anchor. */}
-              <span
-                className="font-display text-[3.25rem] leading-none font-bold text-transparent"
-                style={{ WebkitTextStroke: '1px rgba(10,107,140,0.55)' }}
-                aria-hidden="true"
-              >
-                {n}
-              </span>
-              <p className="mt-3 font-display text-lg font-semibold text-ink">{title}</p>
-              <p className="mt-1.5 max-w-xs text-small text-graphite leading-relaxed">{desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── GALLERY — drafting specimen plates, annotated + asymmetric ──────── */}
-      {GALLERY_EXAMPLES.length > 0 && (
-        <div className="mt-16 md:mt-24 border-t-hair border-line-strong pt-8">
-          <div className="flex items-baseline justify-between gap-3">
-            <div>
-              <span className="annotate text-ocean">specimen gallery</span>
-              <p className="mt-1.5 font-display text-h2 text-ink">Traced, ready to inspect</p>
-            </div>
-            <span className="hidden sm:inline text-xs text-muted font-mono">
-              pre-traced · no upload or key
-            </span>
-          </div>
-          {/* Asymmetric composition: one large featured plate, then a row of the
-              remaining specimens — a composed specimen sheet, not a uniform 2×2 grid. */}
-          {(() => {
-            const [featured, ...rest] = GALLERY_EXAMPLES;
-            const plate = (
-              example: (typeof GALLERY_EXAMPLES)[number],
-              i: number,
-              opts: { featured?: boolean },
-            ) => (
-              <button
-                type="button"
-                onClick={() => onLoadExample(example)}
-                onMouseMove={spotlightMove}
-                className="spotlight group reticle flex h-full w-full flex-col gap-2.5 border-hair border-line-default bg-warm-white p-3 text-left transition-colors hover:border-compass focus:outline-none focus:ring-2 focus:ring-compass/40"
-              >
-                <div className="flex items-baseline justify-between">
-                  <span className="font-mono text-xs tabular-nums text-compass">
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
-                  <span className="annotate text-muted normal-case tracking-normal">
-                    {opts.featured ? 'featured specimen' : 'specimen'}
-                  </span>
-                </div>
-                <img
-                  src={example.thumbnail}
-                  alt={`${example.title} example`}
-                  loading="lazy"
-                  className={cn(
-                    // object-contain (not cover) so a portrait specimen is never cropped
-                    // mid-glyph at the frame's bottom edge (e.g. the Pricing card's "$29"
-                    // was clipped to "$2"). The whole specimen reads, letterboxed on the
-                    // warm-white plate ground.
-                    'w-full border-hair border-line-soft bg-white object-contain object-top transition-transform group-hover:scale-[1.01]',
-                    opts.featured ? 'h-52 md:h-64' : 'h-36',
-                  )}
-                />
-                <div className="flex items-center justify-between gap-2 pt-0.5">
-                  <span className="text-sm font-display font-semibold text-ink group-hover:text-compass">
-                    {example.title}
-                  </span>
-                  <span className="font-mono text-xs text-muted transition-colors group-hover:text-compass">
-                    open →
-                  </span>
-                </div>
-              </button>
-            );
-            return (
-              <div className="mt-6 flex flex-col gap-4">
-                {featured && (
-                  <div className="md:max-w-[60%]">{plate(featured, 0, { featured: true })}</div>
-                )}
-                {rest.length > 0 && (
-                  <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                    {rest.map((example, idx) => (
-                      <li key={example.id}>{plate(example, idx + 1, {})}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })()}
-        </div>
-      )}
     </div>
   );
 }
@@ -974,6 +704,7 @@ export function ScreenshotStudio() {
   const sourceFrameRef = useRef<HTMLDivElement>(null);
   const resultFrameRef = useRef<HTMLDivElement>(null);
   const [paneRef, paneWidth] = useWidth();
+  const [workspaceRef, workspaceWidth] = useWidth();
   const editorRef = useRef<CodeEditorRef>(null);
   const boxes = useMemo(
     () => (result?.detections ?? []).map((d) => (d.box as Box | undefined) ?? WHOLE_SCREENSHOT),
@@ -1418,6 +1149,9 @@ export function ScreenshotStudio() {
     const { y, h } = measured.match.renderedContent;
     return { w: measured.size.w, h: Math.max(measured.size.h, Math.ceil(y + h) + 16) };
   }, [measured, sourceSize]);
+  // Two frames at full size. When the panels fit beside them, they go there, not underneath.
+  const framesWidth = 2 * Math.max(320, sourceSize.w, resultSize.w) + 40;
+  const panelsBeside = result !== null && workspaceWidth >= Math.max(920, framesWidth + 40 + 320);
   const scale = paneWidth ? Math.min(1, paneWidth / sourceSize.w, paneWidth / resultSize.w) : 1;
 
   const parts = useMemo<TracedPart[]>(() => {
@@ -1502,7 +1236,7 @@ export function ScreenshotStudio() {
         )}
 
         {!showWorkspace && (
-          <EmptyState
+          <Landing
             isDragging={isDragging}
             error={status === 'error' ? error : null}
             fileInputRef={fileInputRef}
@@ -1604,187 +1338,191 @@ export function ScreenshotStudio() {
             )}
 
             <div
-              ref={stageRef}
-              className={cn(
-                'relative grid grid-cols-1 gap-x-10 gap-y-6 lg:items-start',
-                view === 'side' && 'lg:grid-cols-2',
-              )}
+              ref={workspaceRef}
+              className={cn(panelsBeside && 'grid items-start gap-x-10')}
+              style={panelsBeside ? { gridTemplateColumns: `${framesWidth}px minmax(0, 1fr)` } : undefined}
             >
-              <section
-                aria-labelledby="source-heading"
-                className={cn('min-w-0', hasResult && view !== 'side' && 'hidden')}
-              >
-                <h2 id="source-heading" className="mb-1.5 text-sm font-semibold text-graphite">
-                  Screenshot
-                </h2>
-                {imageUrl && (
-                  <div
-                    ref={sourceFrameRef}
-                    className="relative bg-white shadow-md"
-                    style={{ width: sourceSize.w * scale, height: sourceSize.h * scale }}
+              <div className="min-w-0">
+                <div
+                  ref={stageRef}
+                  className={cn(
+                    'relative grid grid-cols-1 gap-x-10 gap-y-6 lg:items-start',
+                    view === 'side' && 'lg:grid-cols-2',
+                  )}
+                >
+                  <section
+                    aria-labelledby="source-heading"
+                    className={cn('min-w-0', hasResult && view !== 'side' && 'hidden')}
                   >
-                    <img
-                      ref={sourceImgRef}
-                      src={imageUrl}
-                      alt="Uploaded screenshot"
-                      className="h-full w-full"
-                      onLoad={(e) => {
-                        const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-                        if (w && h) setSourceDims({ w, h });
-                        if (annotating) setupCanvas();
-                      }}
-                    />
-                    {/* Feature 3 — annotation canvas overlay. Sized to the displayed
-                        image; vermilion free-draw. Only mounted while annotating. */}
-                    {annotating && (
-                      <>
-                        <canvas
-                          ref={annotationCanvasRef}
-                          onPointerDown={onCanvasPointerDown}
-                          onPointerMove={onCanvasPointerMove}
-                          onPointerEnter={trackCrosshair}
-                          onPointerUp={onCanvasPointerUp}
-                          onPointerLeave={onCanvasPointerLeave}
-                          className="absolute inset-0 z-10 h-full w-full touch-none"
-                          style={{ touchAction: 'none', cursor: 'none' }}
-                        />
-                        <DraftingCrosshair pos={annotCursor} label={annotCursor?.label} />
-                      </>
-                    )}
-                    {hasResult && !annotating && (
-                      <SourceTargets
-                        parts={parts}
-                        scale={scale}
-                        active={active?.index ?? null}
-                        onSelect={setSelected}
-                      />
-                    )}
-                  </div>
-                )}
-              {/* Feature 3 — annotate controls: hint + clear + re-trace with notes. */}
-              {annotating && (
-                <div className="mt-3 flex flex-col gap-2 border-hair border-compass/40 bg-compass/[0.04] px-3 py-2.5">
-                  <p className="text-xs text-graphite leading-relaxed">
-                    Draw notes or arrows. Anything you draw is treated as an instruction,
-                    not part of the UI.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy || !hasStrokes}
-                      onClick={() => void handleRetraceWithNotes()}
-                      className="px-3 py-1.5 rounded bg-compass text-white text-xs font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {status === 'loading' ? 'Tracing…' : 'Re-trace with notes'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!hasStrokes}
-                      onClick={clearAnnotations}
-                      className="px-3 py-1.5 rounded border-hair border-line-strong text-ink text-xs font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-40"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                </div>
-              )}
-              </section>
-
-              <section ref={paneRef} aria-labelledby="result-heading" className="min-w-0">
-                <h2 id="result-heading" className="mb-1.5 text-sm font-semibold text-graphite">
-                  {view === 'code' ? 'Code' : 'Live result'}
-                </h2>
-                {!code && (
-                  <div className="grid min-h-[24rem] place-items-center bg-warm-white shadow-md">
-                    <div className="w-full max-w-md">
-                      <PlotterSequence onCancel={cancel} />
-                    </div>
-                  </div>
-                )}
-                {code && (
-                  <SandpackProvider
-                    // A new version gets a new iframe. The accessibility check only runs when
-                    // the entry file mounts, so a hot update would leave its score stale.
-                    key={generation}
-                    template="react-ts"
-                    theme={dark ? 'dark' : 'light'}
-                    files={sandboxFiles}
-                    customSetup={SANDPACK_SETUP}
-                  >
-                    <SandpackLayout style={PLAIN_LAYOUT}>
-                      <ResultFrame
-                        frameRef={resultFrameRef}
-                        size={resultSize}
-                        scale={scale}
-                        active={view === 'side' ? active : null}
-                        hidden={view === 'code'}
+                    <h2 id="source-heading" className="mb-1.5 text-sm font-semibold text-graphite">
+                      Screenshot
+                    </h2>
+                    {imageUrl && (
+                      <div
+                        ref={sourceFrameRef}
+                        className="relative bg-white shadow-md"
+                        style={{ width: sourceSize.w * scale, height: sourceSize.h * scale }}
                       >
-                        {view === 'overlay' && imageUrl && (
-                          <OverlayImage
-                            imageUrl={imageUrl}
-                            sourceSize={sourceSize}
-                            offset={measured?.match.offset ?? { x: 0, y: 0 }}
-                            width={resultSize.w}
-                            cut={cut}
+                        <img
+                          ref={sourceImgRef}
+                          src={imageUrl}
+                          alt="Uploaded screenshot"
+                          className="h-full w-full"
+                          onLoad={(e) => {
+                            const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+                            if (w && h) setSourceDims({ w, h });
+                            if (annotating) setupCanvas();
+                          }}
+                        />
+                        {/* Feature 3 — annotation canvas overlay. Sized to the displayed
+                            image; vermilion free-draw. Only mounted while annotating. */}
+                        {annotating && (
+                          <>
+                            <canvas
+                              ref={annotationCanvasRef}
+                              onPointerDown={onCanvasPointerDown}
+                              onPointerMove={onCanvasPointerMove}
+                              onPointerEnter={trackCrosshair}
+                              onPointerUp={onCanvasPointerUp}
+                              onPointerLeave={onCanvasPointerLeave}
+                              className="absolute inset-0 z-10 h-full w-full touch-none"
+                              style={{ touchAction: 'none', cursor: 'none' }}
+                            />
+                            <DraftingCrosshair pos={annotCursor} label={annotCursor?.label} />
+                          </>
+                        )}
+                        {hasResult && !annotating && (
+                          <SourceTargets
+                            parts={parts}
+                            scale={scale}
+                            active={active?.index ?? null}
+                            onSelect={setSelected}
                           />
                         )}
-                      </ResultFrame>
-                      <div className={cn('shadow-md', view !== 'code' && 'hidden')}>
-                        <SandpackCodeEditor ref={editorRef} showLineNumbers style={{ height: 560 }} />
                       </div>
-                    </SandpackLayout>
-                    {view === 'overlay' && (
-                      <label
-                        className="mt-3 flex items-center gap-3 text-sm text-graphite"
-                        style={{ maxWidth: resultSize.w * scale }}
-                      >
-                        Result
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={cut}
-                          onChange={(e) => setCut(Number(e.target.value))}
-                          aria-label="How much of the screenshot covers the result"
-                          className="h-10 min-w-0 flex-1 accent-compass"
-                        />
-                        Screenshot
-                      </label>
                     )}
-                    <MatchProbe
-                      frameRef={resultFrameRef}
-                      imageUrl={imageUrl}
-                      boxes={boxes}
-                      onSelect={setSelected}
-                      onMatch={handleMatch}
-                    />
-                    <EditedCodeSync onChange={setCurrentCode} />
-                    <div className="mt-4">
-                      <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
-                      <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
-                      <UnstyledOpenInCodeSandboxButton className="mt-3 text-sm font-semibold text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40">
-                        Open in CodeSandbox
-                      </UnstyledOpenInCodeSandboxButton>
+                  {/* Feature 3 — annotate controls: hint + clear + re-trace with notes. */}
+                  {annotating && (
+                    <div className="mt-3 flex flex-col gap-2 border-hair border-compass/40 bg-compass/[0.04] px-3 py-2.5">
+                      <p className="text-xs text-graphite leading-relaxed">
+                        Draw notes or arrows. Anything you draw is treated as an instruction,
+                        not part of the UI.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy || !hasStrokes}
+                          onClick={() => void handleRetraceWithNotes()}
+                          className="px-3 py-1.5 rounded bg-compass text-white text-xs font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {status === 'loading' ? 'Tracing…' : 'Re-trace with notes'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!hasStrokes}
+                          onClick={clearAnnotations}
+                          className="px-3 py-1.5 rounded border-hair border-line-strong text-ink text-xs font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-40"
+                        >
+                          Clear
+                        </button>
+                      </div>
                     </div>
-                  </SandpackProvider>
-                )}
-              </section>
+                  )}
+                  </section>
 
-              {view === 'side' && active && !annotating && (
-                <LinkLine
-                  part={active}
-                  scale={scale}
-                  stageRef={stageRef}
-                  sourceRef={sourceFrameRef}
-                  resultRef={resultFrameRef}
-                />
-              )}
-            </div>
+                  <section ref={paneRef} aria-labelledby="result-heading" className="min-w-0">
+                    <h2 id="result-heading" className="mb-1.5 text-sm font-semibold text-graphite">
+                      {view === 'code' ? 'Code' : 'Live result'}
+                    </h2>
+                    {!code && (
+                      <div className="grid min-h-[24rem] place-items-center bg-warm-white shadow-md">
+                        <div className="w-full max-w-md">
+                          <PlotterSequence onCancel={cancel} />
+                        </div>
+                      </div>
+                    )}
+                    {code && (
+                      <SandpackProvider
+                        // A new version gets a new iframe. The accessibility check only runs when
+                        // the entry file mounts, so a hot update would leave its score stale.
+                        key={generation}
+                        template="react-ts"
+                        theme={dark ? 'dark' : 'light'}
+                        files={sandboxFiles}
+                        customSetup={SANDPACK_SETUP}
+                      >
+                        <SandpackLayout style={PLAIN_LAYOUT}>
+                          <ResultFrame
+                            frameRef={resultFrameRef}
+                            size={resultSize}
+                            scale={scale}
+                            active={view === 'side' ? active : null}
+                            hidden={view === 'code'}
+                          >
+                            {view === 'overlay' && imageUrl && (
+                              <OverlayImage
+                                imageUrl={imageUrl}
+                                sourceSize={sourceSize}
+                                offset={measured?.match.offset ?? { x: 0, y: 0 }}
+                                width={resultSize.w}
+                                cut={cut}
+                              />
+                            )}
+                          </ResultFrame>
+                          <div className={cn('shadow-md', view !== 'code' && 'hidden')}>
+                            <SandpackCodeEditor ref={editorRef} showLineNumbers style={{ height: 560 }} />
+                          </div>
+                        </SandpackLayout>
+                        {view === 'overlay' && (
+                          <label
+                            className="mt-3 flex items-center gap-3 text-sm text-graphite"
+                            style={{ maxWidth: resultSize.w * scale }}
+                          >
+                            Result
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={cut}
+                              onChange={(e) => setCut(Number(e.target.value))}
+                              aria-label="How much of the screenshot covers the result"
+                              className="h-10 min-w-0 flex-1 accent-compass"
+                            />
+                            Screenshot
+                          </label>
+                        )}
+                        <MatchProbe
+                          frameRef={resultFrameRef}
+                          imageUrl={imageUrl}
+                          boxes={boxes}
+                          onSelect={setSelected}
+                          onMatch={handleMatch}
+                        />
+                        <EditedCodeSync onChange={setCurrentCode} />
+                        <div className="mt-4">
+                          <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
+                          <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
+                          <UnstyledOpenInCodeSandboxButton className="mt-3 text-sm font-semibold text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40">
+                            Open in CodeSandbox
+                          </UnstyledOpenInCodeSandboxButton>
+                        </div>
+                      </SandpackProvider>
+                    )}
+                  </section>
 
-            {result && (
-              <>
-                {view === 'side' && (
-                  <div className="sticky bottom-0 z-20 mt-5 flex min-h-12 flex-wrap items-center gap-x-3 border-y border-line-strong bg-warm-white px-4 py-1.5 text-sm">
+                  {view === 'side' && active && !annotating && (
+                    <LinkLine
+                      part={active}
+                      scale={scale}
+                      stageRef={stageRef}
+                      sourceRef={sourceFrameRef}
+                      resultRef={resultFrameRef}
+                    />
+                  )}
+                </div>
+
+                {result && view === 'side' && (
+                  <div className="z-20 mt-5 md:sticky md:bottom-0 flex min-h-12 flex-wrap items-center gap-x-3 border-y border-line-strong bg-warm-white px-4 py-1.5 text-sm">
                     {active ? (
                       <>
                         <span className="font-semibold text-ink">{active.label}</span>
@@ -1808,29 +1546,31 @@ export function ScreenshotStudio() {
                     )}
                   </div>
                 )}
-                <div className="mt-8 grid gap-x-10 gap-y-10 lg:grid-cols-2">
-                  <DifferencesPanel
-                    parts={parts}
-                    measured={measured !== null}
-                    busy={busy}
-                    active={active?.index ?? null}
-                    onSelect={setSelected}
-                    onRefine={draftFix}
-                    onFixAll={() => void refine(fixRequest(parts), 'Fixed differences')}
-                  />
-                  <RefinePanel
-                    inputRef={refineInputRef}
-                    instruction={refineInstruction}
-                    onInstruction={setRefineInstruction}
-                    onSubmit={() => void handleRefine()}
-                    busy={busy}
-                    history={history}
-                    onOpen={openVersion}
-                    notes={result.notes}
-                  />
-                </div>
-              </>
-            )}
+              </div>
+              {result && (
+                  <div className={cn('grid gap-10', !panelsBeside && 'mt-8 lg:grid-cols-2')}>
+                    <DifferencesPanel
+                      parts={parts}
+                      measured={measured !== null}
+                      busy={busy}
+                      active={active?.index ?? null}
+                      onSelect={setSelected}
+                      onRefine={draftFix}
+                      onFixAll={() => void refine(fixRequest(parts), 'Fixed differences')}
+                    />
+                    <RefinePanel
+                      inputRef={refineInputRef}
+                      instruction={refineInstruction}
+                      onInstruction={setRefineInstruction}
+                      onSubmit={() => void handleRefine()}
+                      busy={busy}
+                      history={history}
+                      onOpen={openVersion}
+                      notes={result.notes}
+                    />
+                  </div>
+              )}
+            </div>
           </>
         )}
       </div>

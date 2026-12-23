@@ -1,0 +1,222 @@
+{
+  "pricing-card": {
+    "matched": 0,
+    "total": 10,
+    "score": 18,
+    "size": {
+      "w": 400,
+      "h": 493
+    },
+    "source": {
+      "x": -27,
+      "y": -12,
+      "w": 400,
+      "h": 492
+    },
+    "differences": [
+      {
+        "label": "Pricing Card",
+        "verdict": "4 px too low, 11 px too far right"
+      },
+      {
+        "label": "Get started button",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Description Text",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Price Amount",
+        "verdict": "about 33% too big"
+      },
+      {
+        "label": "Feature: Unlimited projects",
+        "verdict": "about 14% too big"
+      },
+      {
+        "label": "Feature: Priority support",
+        "verdict": "about 14% too big"
+      },
+      {
+        "label": "Feature: 100 GB storage",
+        "verdict": "about 14% too big, 11 px too low"
+      },
+      {
+        "label": "Feature: Advanced analytics",
+        "verdict": "looks different"
+      },
+      {
+        "label": "PRO Badge",
+        "verdict": "4 px too high, 11 px too far left"
+      },
+      {
+        "label": "Price Unit",
+        "verdict": "looks different"
+      }
+    ]
+  },
+  "login-form": {
+    "matched": 6,
+    "total": 11,
+    "score": 40,
+    "size": {
+      "w": 464,
+      "h": 560
+    },
+    "source": {
+      "x": -26,
+      "y": -1.18333,
+      "w": 464,
+      "h": 560
+    },
+    "differences": [
+      {
+        "label": "Continue with Google button",
+        "verdict": "6 px too low, 27 px too far right"
+      },
+      {
+        "label": "Sign in button",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Remember me checkbox",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Sign up link",
+        "verdict": "5 px too low, 26 px too far right"
+      },
+      {
+        "label": "Forgot password link",
+        "verdict": "looks different"
+      }
+    ]
+  },
+  "dashboard-stats": {
+    "matched": 4,
+    "total": 17,
+    "score": 33,
+    "size": {
+      "w": 853,
+      "h": 474
+    },
+    "source": {
+      "x": 107.062,
+      "y": 47,
+      "w": 640,
+      "h": 356
+    },
+    "differences": [
+      {
+        "label": "Average session card",
+        "verdict": "20 px too low, 8 px too far right"
+      },
+      {
+        "label": "Total revenue value",
+        "verdict": "112 px too far left"
+      },
+      {
+        "label": "Conversion value",
+        "verdict": "16 px too low, 112 px too far left"
+      },
+      {
+        "label": "Active users comparison text",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Average session comparison text",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Total revenue comparison text",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Total revenue percentage badge",
+        "verdict": "3 px too low, 10 px too far left"
+      },
+      {
+        "label": "Total revenue label",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Active users percentage badge",
+        "verdict": "3 px too low, 108 px too far right"
+      },
+      {
+        "label": "Average session percentage badge",
+        "verdict": "100 px too far right"
+      },
+      {
+        "label": "Conversion percentage badge",
+        "verdict": "20 px too low, 10 px too far left"
+      },
+      {
+        "label": "Conversion comparison text",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Conversion label",
+        "verdict": "looks different"
+      }
+    ]
+  },
+  "nav-sidebar": {
+    "matched": 0,
+    "total": 10,
+    "score": 14,
+    "size": {
+      "w": 448,
+      "h": 747
+    },
+    "source": {
+      "x": -21,
+      "y": 100,
+      "w": 448,
+      "h": 747
+    },
+    "differences": [
+      {
+        "label": "Dashboard Navigation Item (Active)",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Projects Navigation Item",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Team Navigation Item",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Reports Navigation Item",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Settings Navigation Item",
+        "verdict": "looks different"
+      },
+      {
+        "label": "Company Initials Avatar",
+        "verdict": "about 14% too big, 14 px too high, 14 px too far left"
+      },
+      {
+        "label": "Company Name",
+        "verdict": "looks different"
+      },
+      {
+        "label": "User Avatar",
+        "verdict": "looks different"
+      },
+      {
+        "label": "User Email",
+        "verdict": "looks different"
+      },
+      {
+        "label": "User Name",
+        "verdict": "looks different"
+      }
+    ]
+  }
+}
