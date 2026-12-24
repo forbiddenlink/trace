@@ -118,54 +118,9 @@
     background-color: var(--bg-elevated);
   }
 
-  /* Engineer's-pad margin rule: a single cyan vertical hairline set in from
-     the left edge of a frame, the way a drafting pad has one red margin line. A
-     distinctive, NON-repeating motif — one rule, not a pattern. */
-  .pad-margin {
-    position: relative;
-  }
-  .pad-margin::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 14px;
-    width: 1px;
-    background: var(--accent-primary);
-    opacity: 0.28;
-    pointer-events: none;
-  }
-
   /* Hairline rule helpers. */
   .rule-x { border-bottom: 0.5px solid var(--line-default); }
   .rule-y { border-right: 0.5px solid var(--line-default); }
-
-  /* ── Spotlight glow ────────────────────────────────────────────
-     A faint cyan pool of light that tracks the cursor across a plate,
-     like an angled desk lamp over a drafting board. The consumer sets
-     --mx / --my (px, cursor offset) via a mousemove handler; the glow only
-     shows on hover. Reduced-motion snaps the fade (global rule) — the light
-     still appears, it just doesn't ease. Purely decorative, behind content. */
-  .spotlight { position: relative; }
-  .spotlight::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: radial-gradient(
-      170px circle at var(--mx, 50%) var(--my, 50%),
-      rgba(10,107,140, 0.10),
-      transparent 62%
-    );
-    opacity: 0;
-    transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1);
-    pointer-events: none;
-    z-index: 0;
-  }
-  .spotlight:hover::before,
-  .spotlight:focus-visible::before {
-    opacity: 1;
-  }
 
   /* Corner reticle ticks for framed surfaces (drawn via ::before/::after below). */
   .reticle {
@@ -202,36 +157,6 @@
   @keyframes reticle-lock {
     from { opacity: 0; transform: scale(0.6); }
     to { opacity: 1; transform: scale(1); }
-  }
-
-  /* ── Technical dimension line (├────┤) ─────────────────────────
-     A horizontal hairline with end ticks and a centered mono label, reading
-     like a schematic measurement. Subtle: graphite line, muted label. */
-  .dimension-line {
-    position: relative;
-    height: 1px;
-    background: var(--line-default);
-    margin: 0;
-  }
-  .dimension-line::before,
-  .dimension-line::after {
-    content: '';
-    position: absolute;
-    top: -3px;
-    width: 1px;
-    height: 7px;
-    background: var(--line-strong);
-  }
-  .dimension-line::before { left: 0; }
-  .dimension-line::after { right: 0; }
-  .dimension-label {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.5625rem;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
-    background: var(--bg-elevated);
-    padding: 0 0.4em;
   }
 
   /* ── Count-up numerals (zero-JS) ───────────────────────────────
@@ -412,4 +337,19 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .plate-stroke { animation: none; }
+}
+
+/* ─── Landing: screenshot over component ──────────── */
+
+@property --cut {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 50%;
+}
+.proof-source { clip-path: inset(0 calc(100% - var(--cut)) 0 0); }
+.proof-edge { left: var(--cut); }
+.proof-sweep { animation: proof-sweep 1.8s cubic-bezier(0.65, 0, 0.35, 1) 0.5s backwards; }
+@keyframes proof-sweep { from { --cut: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .proof-sweep { animation: none; }
 }

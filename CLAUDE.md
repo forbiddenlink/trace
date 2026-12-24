@@ -41,12 +41,16 @@ pnpm test:e2e:ui      # playwright test --ui
 pnpm gallery          # scripts/build-gallery.mjs: screenshots each mockup in
                       # scripts/gallery-mockups/, runs the real generation pipeline
                       # against it, writes public/examples/gallery.json
+pnpm measure          # scripts/measure-gallery.mjs: measures each cached example in the
+                      # real app, writes src/data/gallery-match.json and the result images
+                      # the landing page shows. --check fails if an example got worse
 ```
 
 ## Layout
 
 - `src/components/` - UI, including `ScreenshotStudio.tsx` (main flow), `AmbientTrace.tsx`,
   `ErrorBoundary.tsx`
+- `src/components/Landing.tsx` - first screen: drop area, real before and after, examples
 - `src/components/workspace/` - the result view: screenshot and result side by side with the
   link line (`Stage.tsx`), differences and versions (`panels.tsx`), measuring (`useMatch.ts`)
 - `src/lib/match.ts` - compares the screenshot with the rendered component, pixel by pixel and

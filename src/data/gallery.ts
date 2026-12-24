@@ -10,6 +10,7 @@
  * Regenerate with: pnpm gallery
  */
 import galleryData from './gallery.json';
+import matchData from './gallery-match.json';
 
 export interface GalleryDetection {
   label: string;
@@ -36,3 +37,18 @@ export interface GalleryExample {
 }
 
 export const GALLERY_EXAMPLES: GalleryExample[] = galleryData as GalleryExample[];
+
+/** How one example measured against its screenshot. Written by `pnpm measure`. */
+export interface GalleryMatch {
+  matched: number;
+  total: number;
+  /** 0 to 100. */
+  score: number;
+  /** The result, in CSS pixels. */
+  size: { w: number; h: number };
+  /** Where the screenshot lies over the result when the two are lined up. */
+  source: { x: number; y: number; w: number; h: number };
+  differences: { label: string; verdict: string }[];
+}
+
+export const GALLERY_MATCH: Record<string, GalleryMatch | undefined> = matchData;

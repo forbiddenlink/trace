@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "gallery": "node scripts/build-gallery.mjs",
+    "measure": "node scripts/measure-gallery.mjs",
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",

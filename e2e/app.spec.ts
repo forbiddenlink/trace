@@ -36,7 +36,24 @@ test.describe('Trace - Studio empty state', () => {
     await expect(page.getByText('Drop a screenshot here')).toBeVisible();
 
     // Upload affordance.
-    await expect(page.getByRole('button', { name: 'Choose file' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Choose file' })).toBeInViewport();
+  });
+
+  test('shows a real result against its screenshot, and opens it', async ({ page }) => {
+    await failOnGenerateCall(page);
+    await page.goto('/');
+    const slider = page.getByRole('slider', { name: /screenshot covers the component/i });
+    await slider.fill('80');
+    await expect(slider).toHaveValue('80');
+    await expect(page.getByRole('img', { name: /React component Trace made/ })).toBeVisible();
+    await page.getByRole('button', { name: 'See every difference' }).click();
+    await expect(page.getByRole('heading', { name: 'Differences' })).toBeVisible();
+  });
+
+  test('offers the file picker without scrolling on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Choose file' })).toBeInViewport();
   });
 
   test('exposes a skip-to-studio link as the first focusable element', async ({ page }) => {
@@ -55,7 +72,7 @@ test.describe('Trace - example gallery (zero-cred path)', () => {
     await page.goto('/');
 
     // The gallery lives in the Studio empty state.
-    await expect(page.getByText('Traced, ready to inspect')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How close the first try gets' })).toBeVisible();
 
     // Load the first cached example (a real generation result captured at build time).
     await failOnGenerateCall(page);
