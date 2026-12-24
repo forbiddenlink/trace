@@ -1,5 +1,5 @@
 export function friendlyError(status: number, backendMessage: string): string {
-  const safe = /data url|too large|image type|unsupported|temporarily unavailable/i.test(
+  const safe = /data url|too large|image type|unsupported|temporarily unavailable|cannot make new components/i.test(
     backendMessage,
   );
   if (safe && backendMessage) return backendMessage;

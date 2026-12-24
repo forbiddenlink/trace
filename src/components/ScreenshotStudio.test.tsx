@@ -12,6 +12,11 @@ describe('ScreenshotStudio helpers', () => {
       );
     });
 
+    it('says new components are paused when the AI credit has run out', () => {
+      const paused = 'Trace cannot make new components right now. The saved examples still work.';
+      expect(friendlyError(503, paused)).toBe(paused);
+    });
+
     it('maps known statuses to friendly copy', () => {
       expect(friendlyError(413, '')).toBe('That image is too large. Please try a smaller one.');
       expect(friendlyError(503, '')).toBe(
