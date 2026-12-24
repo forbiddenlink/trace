@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { SandpackPreview } from '@codesandbox/sandpack-react';
 import type { CandidateSize, Rect } from '../../lib/match';
 import { cn } from '../../lib/utils';
 import { verdict, type TracedPart } from './parts';
@@ -60,6 +59,7 @@ export function ResultFrame({
   scale,
   active,
   hidden,
+  preview,
   children,
 }: {
   frameRef: RefObject<HTMLDivElement | null>;
@@ -67,6 +67,7 @@ export function ResultFrame({
   scale: number;
   active: TracedPart | null;
   hidden: boolean;
+  preview: ReactNode;
   /** Drawn over the preview, in its coordinates. */
   children?: ReactNode;
 }) {
@@ -83,12 +84,7 @@ export function ResultFrame({
         className="absolute left-0 top-0 origin-top-left"
         style={{ width: size.w, height: size.h, transform: `scale(${scale})` }}
       >
-        <SandpackPreview
-          showSandpackErrorOverlay
-          showOpenInCodeSandbox={false}
-          showRefreshButton={false}
-          style={{ height: size.h }}
-        />
+        {preview}
         {children}
       </div>
       {active?.rendered && (

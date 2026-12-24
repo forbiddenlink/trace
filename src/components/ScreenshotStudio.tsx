@@ -1,33 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  SandpackProvider,
-  SandpackLayout,
-  SandpackCodeEditor,
-  UnstyledOpenInCodeSandboxButton,
-  useSandpack,
-  type CodeEditorRef,
-} from '@codesandbox/sandpack-react';
+import type { CodeEditorRef } from '@codesandbox/sandpack-react';
 import { cn } from '../lib/utils';
 import { blobToDataUrl, canvasToBlob, prepareImage } from '../services/vision';
 import { clearTrace, loadTrace, saveTrace } from '../lib/saved-trace';
 import { GALLERY_EXAMPLES } from '../data/gallery';
-import { SANDPACK_DEPENDENCIES } from '../lib/preview/sandpack-dependencies';
 import { Landing } from './Landing';
 import { MEASURE_RUNNER_SOURCE, stripTraceIds, traceLine } from '../lib/preview/measure';
 import { candidateSizes, countMatches, type Box } from '../lib/match';
-import { useMatch, type MatchState } from './workspace/useMatch';
+import type { MatchState } from './workspace/useMatch';
 import { fixRequest, tracedParts, verdict, type TracedPart } from './workspace/parts';
 import { addVersion, keepEdits, type History, type Version } from './workspace/versions';
-import { LinkLine, OverlayImage, ResultFrame, SourceTargets } from './workspace/Stage';
+import { LinkLine, OverlayImage, SourceTargets } from './workspace/Stage';
+import { Sandbox } from './workspace/Sandbox';
 import { useWidth } from './workspace/useWidth';
 import { DifferencesPanel, RefinePanel } from './workspace/panels';
 import {
   A11Y_ENTRY_SOURCE,
   A11Y_RUNNER_SOURCE,
-  computeA11yScore,
   formatA11yViolations,
-  parseA11yConsoleLog,
-  scoreBand,
   type A11yViolation,
 } from '../lib/preview/a11y';
 import { friendlyError } from './ScreenshotStudio.logic';
@@ -35,8 +25,6 @@ import { friendlyError } from './ScreenshotStudio.logic';
 const SECONDARY =
   'min-h-10 rounded border border-line-strong px-4 text-sm font-semibold text-ink hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40';
 
-/** Sandpack starts when its layout scrolls into view. Only that is wanted, not its frame. */
-const PLAIN_LAYOUT = { display: 'block', position: 'relative', border: 0, background: 'none' } as const;
 const MEASURING: MatchState = { phase: 'measuring', last: null };
 const WHOLE_SCREENSHOT: Box = [0, 0, 1000, 1000];
 
@@ -139,250 +127,6 @@ async function svgDataUrlToPng(svgDataUrl: string, width: number, height: number
   return canvas.toDataURL('image/png');
 }
 
-/**
- * Invisible child of SandpackProvider that listens for Sandpack compile/runtime errors
- * and surfaces an "Ask Trace to fix it" affordance that triggers a targeted repair.
- */
-function SandpackErrorWatcher({
-  onFix,
-  isFixing,
-}: {
-  onFix: (errorMessage: string) => void;
-  isFixing: boolean;
-}) {
-  const { listen } = useSandpack();
-  const [runtimeError, setRuntimeError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = listen((msg) => {
-      // Sandpack emits action:'show-error' (compile/transform) and
-      // type:'action' with action:'show-error', plus 'console' error events.
-      if (msg.type === 'action' && msg.action === 'show-error') {
-        const message = [msg.title, msg.message].filter(Boolean).join(': ');
-        setRuntimeError(message || 'The generated code threw a runtime error.');
-      } else if (msg.type === 'success' || msg.type === 'start') {
-        // A successful (re)compile clears the prior error banner.
-        setRuntimeError(null);
-      }
-    });
-    return unsubscribe;
-  }, [listen]);
-
-  if (!runtimeError) return null;
-
-  return (
-    <div
-      className="flex flex-col gap-2 border-t-hair border-compass/40 bg-compass/[0.06] px-4 py-3"
-      role="alert"
-    >
-      <span className="annotate text-compass">preview error</span>
-      <p className="text-xs font-mono text-graphite line-clamp-3 whitespace-pre-wrap">{runtimeError}</p>
-      <button
-        type="button"
-        disabled={isFixing}
-        onClick={() => onFix(runtimeError)}
-        className="self-start px-3 py-1.5 rounded bg-compass text-white text-xs font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-60"
-      >
-        {isFixing ? 'Tracing the fix…' : 'Ask Trace to fix it'}
-      </button>
-    </div>
-  );
-}
-
-/** Accessibility check state: what the in-iframe axe runner reported (or didn't). */
-type A11yState =
-  | { phase: 'pending' }
-  | { phase: 'unavailable'; reason?: string }
-  | { phase: 'ready'; score: number; violations: A11yViolation[] };
-
-/**
- * Accessibility score badge + collapsible violations list + "Fix accessibility" action.
- * Listens for `trace-a11y` console messages from the Sandpack iframe (keyed to the current
- * jsx so a re-render re-runs the check and the score visibly re-computes).
- */
-function A11yScore({
-  jsx,
-  onFix,
-  isFixing,
-}: {
-  jsx: string;
-  onFix: (violations: A11yViolation[]) => void;
-  isFixing: boolean;
-}) {
-  const { listen } = useSandpack();
-  const [state, setState] = useState<A11yState>({ phase: 'pending' });
-  const [expanded, setExpanded] = useState(false);
-
-  // New jsx → reset and start waiting for a fresh result. Done during render via
-  // previous-prop tracking (React's documented pattern) rather than in an effect,
-  // so the reset lands before paint without a cascading-render warning.
-  const [prevJsx, setPrevJsx] = useState(jsx);
-  if (prevJsx !== jsx) {
-    setPrevJsx(jsx);
-    setState({ phase: 'pending' });
-    setExpanded(false);
-  }
-
-  useEffect(() => {
-    let settled = false;
-
-    // The in-iframe runner reports via console.log, which Sandpack relays to the parent.
-    const unsubscribe = listen((msg) => {
-      if (msg.type !== 'console' || !('log' in msg)) return;
-      const logs = (msg as { log?: Array<{ data?: unknown[] }> }).log;
-      if (!Array.isArray(logs)) return;
-      for (const entry of logs) {
-        const parsed = parseA11yConsoleLog(entry?.data);
-        if (!parsed) continue;
-        settled = true;
-        if (parsed.kind === 'result') {
-          setState({
-            phase: 'ready',
-            score: computeA11yScore(parsed.violations),
-            violations: parsed.violations,
-          });
-        } else {
-          setState({ phase: 'unavailable', reason: parsed.message });
-        }
-      }
-    });
-
-    // If nothing arrives, axe failed to load/run — don't hang. The in-iframe runner
-    // injects axe from a CDN and polls up to ~10s for it, plus the post-mount delay and
-    // a one-shot retry, so give it 15s before declaring the check unavailable. Keyed to
-    // `jsx`, so this timer resets on every new generation.
-    const timeout = window.setTimeout(() => {
-      if (!settled) setState({ phase: 'unavailable' });
-    }, 15000);
-
-    return () => {
-      unsubscribe();
-      window.clearTimeout(timeout);
-    };
-  }, [listen, jsx]);
-
-  if (state.phase === 'pending') {
-    return (
-      <div
-        className="flex items-center gap-2.5 border-t-hair border-line-default bg-warm-white px-4 py-3 text-small text-muted"
-        data-testid="a11y-panel"
-      >
-        <div className="w-3.5 h-3.5 border-2 border-ocean border-t-transparent rounded-full animate-spin" />
-        Running accessibility check
-      </div>
-    );
-  }
-
-  if (state.phase === 'unavailable') {
-    return (
-      <div
-        className="border-t-hair border-line-default bg-warm-white px-4 py-3 text-small text-muted"
-        data-testid="a11y-panel"
-        role="status"
-      >
-        {state.reason === 'nothing rendered'
-          ? 'No accessibility score: the component did not render.'
-          : 'Accessibility check unavailable.'}
-      </div>
-    );
-  }
-
-  const { score, violations } = state;
-  const band = scoreBand(score);
-  const scoreColor =
-    band === 'good' ? 'text-terrain' : band === 'mid' ? 'text-gold' : 'text-compass';
-  const ruleColor =
-    band === 'good' ? 'bg-terrain' : band === 'mid' ? 'bg-gold' : 'bg-compass';
-
-  return (
-    <div className="border-t-hair border-line-default bg-warm-white px-4 py-3" data-testid="a11y-panel">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3.5">
-          {/* Measured numeric readout: big graphite figure on a colored gradation rule. */}
-          <div
-            className="relative flex items-baseline gap-0.5 pl-3"
-            aria-label={`Accessibility score ${score} out of 100`}
-          >
-            <span className={cn('absolute left-0 top-0 bottom-0 w-0.5 rounded-full', ruleColor)} />
-            <CountUp
-              value={score}
-              className={cn('font-display text-2xl font-bold leading-none', scoreColor)}
-            />
-            <span className="font-mono text-xs text-muted">/100</span>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-semibold text-ink">Accessibility</span>
-            <span
-              className="text-xs text-muted"
-              title="Automated check via axe-core. Catches roughly half of WCAG issues, not a certification."
-            >
-              axe-core automated check{' '}
-              <abbr title="axe-core catches ~57% of WCAG issues automatically. This is a directional signal, not a WCAG certification.">
-                ⓘ
-              </abbr>
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          disabled={violations.length === 0 || isFixing}
-          onClick={() => onFix(violations)}
-          className="px-3 py-1.5 rounded border-hair border-ocean/50 bg-ocean text-white text-xs font-display font-semibold hover:bg-ocean-dark focus:outline-none focus:ring-2 focus:ring-ocean/40 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isFixing ? 'Fixing…' : 'Fix accessibility'}
-        </button>
-      </div>
-
-      {violations.length > 0 ? (
-        <div className="mt-2.5">
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="text-xs text-muted hover:text-ink underline underline-offset-2"
-            aria-expanded={expanded}
-          >
-            {expanded ? 'Hide' : 'Show'} {violations.length} violation
-            {violations.length === 1 ? '' : 's'}
-          </button>
-          {expanded && (
-            <ul className="mt-2 flex flex-col">
-              {violations.map((v, i) => (
-                <li
-                  key={`${v.id}-${i}`}
-                  className="border-t-hair border-line-soft py-2.5 first:border-t-0"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-mono text-ink">{v.id}</span>
-                    {v.impact && (
-                      <span
-                        className={cn(
-                          'annotate px-1.5 py-0.5 rounded-sm',
-                          v.impact === 'critical' || v.impact === 'serious'
-                            ? 'bg-compass/12 text-compass'
-                            : 'bg-gold/15 text-gold',
-                        )}
-                      >
-                        {v.impact}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-graphite mt-1">{v.help}</p>
-                  <p className="text-xs text-muted mt-0.5 font-mono tabular-nums">
-                    {v.nodeCount} node{v.nodeCount === 1 ? '' : 's'} affected
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : (
-        <p className="mt-2 text-xs text-terrain">No automated accessibility violations found.</p>
-      )}
-    </div>
-  );
-}
-
 /** Persisted Sandpack/editor theme choice. */
 const THEME_STORAGE_KEY = 'trace-studio-theme';
 
@@ -404,35 +148,6 @@ function useStudioTheme(): [boolean, () => void] {
   }, [dark]);
   const toggle = useCallback(() => setDark((prev) => !prev), []);
   return [dark, toggle];
-}
-
-/** Reports hand edits made in the Sandpack editor, so every action uses the code on screen. */
-function EditedCodeSync({ onChange }: { onChange: (code: string) => void }) {
-  const { sandpack } = useSandpack();
-  const edited = sandpack.files['/App.tsx']?.code;
-  useEffect(() => {
-    if (typeof edited === 'string') onChange(edited);
-  }, [edited, onChange]);
-  return null;
-}
-
-/** Measures the live preview. Renders nothing: the studio shows the result around it. */
-function MatchProbe({
-  frameRef,
-  imageUrl,
-  boxes,
-  onSelect,
-  onMatch,
-}: {
-  frameRef: React.RefObject<HTMLElement | null>;
-  imageUrl: string | null;
-  boxes: Box[];
-  onSelect: (index: number) => void;
-  onMatch: (match: MatchState) => void;
-}) {
-  const match = useMatch(frameRef, imageUrl, boxes, onSelect);
-  useEffect(() => onMatch(match), [match, onMatch]);
-  return null;
 }
 
 /** Saves the component as a file. */
@@ -466,40 +181,6 @@ function CopyCodeButton({ code }: { code: string }) {
     >
       {copied ? 'Copied!' : 'Copy code'}
     </button>
-  );
-}
-
-/**
- * Zero-library count-up numeral. Drives the CSS `@property --n` animation by
- * setting `--n-target`, so the digits tick 0 → value on mount with the reveal
- * curve. Falls back to the static number where `@property` is unsupported (the
- * `<span>` text is the accessible value; the animated glyphs are decorative).
- * Reduced-motion users get the final number immediately (see index.css).
- */
-function CountUp({
-  value,
-  className,
-  duration = 900,
-}: {
-  value: number;
-  className?: string;
-  duration?: number;
-}) {
-  // Remount on value change so the keyframe restarts from 0.
-  return (
-    <span
-      key={value}
-      className={cn('count-up tabular-nums', className)}
-      style={
-        {
-          '--n-target': value,
-          animationDuration: `${duration}ms`,
-        } as React.CSSProperties
-      }
-      // The visible glyphs are CSS-generated; expose the real value to AT.
-      aria-label={String(value)}
-      role="img"
-    />
   );
 }
 
@@ -648,9 +329,6 @@ function requestErrorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   return 'Something went wrong while tracing this screenshot. Please try again.';
 }
-
-/** Module-level for the same reason as `sandboxFiles`: a new object resets the sandbox. */
-const SANDPACK_SETUP = { dependencies: SANDPACK_DEPENDENCIES };
 
 /** The drawing ink. The prompt tells the model that red marks are instructions, so it must be red. */
 const ANNOTATION_INK = '#E8412C';
@@ -1442,24 +1120,29 @@ export function ScreenshotStudio() {
                       </div>
                     )}
                     {code && (
-                      <SandpackProvider
+                      <Sandbox
                         // A new version gets a new iframe. The accessibility check only runs when
                         // the entry file mounts, so a hot update would leave its score stale.
                         key={generation}
-                        template="react-ts"
-                        theme={dark ? 'dark' : 'light'}
                         files={sandboxFiles}
-                        customSetup={SANDPACK_SETUP}
-                      >
-                        <SandpackLayout style={PLAIN_LAYOUT}>
-                          <ResultFrame
-                            frameRef={resultFrameRef}
-                            size={resultSize}
-                            scale={scale}
-                            active={view === 'side' ? active : null}
-                            hidden={view === 'code'}
-                          >
-                            {view === 'overlay' && imageUrl && (
+                        dark={dark}
+                        code={code}
+                        busy={busy}
+                        showCode={view === 'code'}
+                        frameRef={resultFrameRef}
+                        editorRef={editorRef}
+                        size={resultSize}
+                        scale={scale}
+                        active={view === 'side' ? active : null}
+                        imageUrl={imageUrl}
+                        boxes={boxes}
+                        onSelect={setSelected}
+                        onMatch={handleMatch}
+                        onEdit={setCurrentCode}
+                        onFixError={handleAutoFix}
+                        onFixA11y={handleFixA11y}
+                        overlay={
+                          view === 'overlay' && imageUrl && (
                               <OverlayImage
                                 imageUrl={imageUrl}
                                 sourceSize={sourceSize}
@@ -1467,12 +1150,9 @@ export function ScreenshotStudio() {
                                 width={resultSize.w}
                                 cut={cut}
                               />
-                            )}
-                          </ResultFrame>
-                          <div className={cn('shadow-md', view !== 'code' && 'hidden')}>
-                            <SandpackCodeEditor ref={editorRef} showLineNumbers style={{ height: 560 }} />
-                          </div>
-                        </SandpackLayout>
+                          )
+                        }
+                      >
                         {view === 'overlay' && (
                           <label
                             className="mt-3 flex items-center gap-3 text-sm text-graphite"
@@ -1491,22 +1171,7 @@ export function ScreenshotStudio() {
                             Screenshot
                           </label>
                         )}
-                        <MatchProbe
-                          frameRef={resultFrameRef}
-                          imageUrl={imageUrl}
-                          boxes={boxes}
-                          onSelect={setSelected}
-                          onMatch={handleMatch}
-                        />
-                        <EditedCodeSync onChange={setCurrentCode} />
-                        <div className="mt-4">
-                          <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
-                          <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
-                          <UnstyledOpenInCodeSandboxButton className="mt-3 min-h-9 text-sm font-semibold text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40">
-                            Open in CodeSandbox
-                          </UnstyledOpenInCodeSandboxButton>
-                        </div>
-                      </SandpackProvider>
+                      </Sandbox>
                     )}
                   </section>
 
