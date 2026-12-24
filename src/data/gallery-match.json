@@ -58,7 +58,7 @@
   },
   "login-form": {
     "matched": 6,
-    "total": 11,
+    "total": 13,
     "score": 40,
     "size": {
       "w": 464,
@@ -95,7 +95,7 @@
   },
   "dashboard-stats": {
     "matched": 4,
-    "total": 17,
+    "total": 20,
     "score": 33,
     "size": {
       "w": 853,
@@ -164,7 +164,7 @@
   },
   "nav-sidebar": {
     "matched": 0,
-    "total": 10,
+    "total": 12,
     "score": 14,
     "size": {
       "w": 448,

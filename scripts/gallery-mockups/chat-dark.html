@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      #shot { display: inline-block; }
+      #shot { width: 390px; background: #16181d; color: #e8e9ec; font: 15px/1.4 Verdana, sans-serif; }
+      header { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid #2b2f38; }
+      .av { width: 38px; height: 38px; border-radius: 50%; background: #e07a5f; display: grid; place-items: center; font-weight: bold; color: #16181d; }
+      small { color: #9aa0ad; font-size: 12px; display: block; }
+      .log { display: flex; flex-direction: column; gap: 10px; padding: 18px 16px; }
+      .m { max-width: 270px; padding: 10px 14px; border-radius: 16px; font-size: 14px; }
+      .in { background: #262a33; border-bottom-left-radius: 4px; align-self: flex-start; }
+      .out { background: #81b29a; color: #10221a; border-bottom-right-radius: 4px; align-self: flex-end; }
+      footer { display: flex; gap: 10px; padding: 12px 16px 18px; }
+      .field { flex: 1; padding: 11px 16px; border-radius: 22px; background: #262a33; color: #9aa0ad; font-size: 14px; }
+      .send { width: 42px; height: 42px; border-radius: 50%; background: #81b29a; display: grid; place-items: center; color: #10221a; font-size: 18px; }
+    </style>
+  </head>
+  <body>
+    <div id="shot">
+      <header><span class="av">N</span><div><b>Nadia</b><small>Active now</small></div></header>
+      <div class="log">
+        <p class="m in">Did the tent dry out?</p>
+        <p class="m out">Mostly. The poles are still in the hallway.</p>
+        <p class="m in">Good enough for Friday. I can bring the stove and two chairs.</p>
+        <p class="m out">Perfect, I have the lamp.</p>
+        <p class="m in">Leaving at six?</p>
+      </div>
+      <footer><span class="field">Message Nadia</span><span class="send">&#8593;</span></footer>
+    </div>
+  </body>
+</html>

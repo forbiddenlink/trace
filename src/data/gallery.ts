@@ -10,6 +10,7 @@
  * Regenerate with: pnpm gallery
  */
 import galleryData from './gallery.json';
+import failureData from './gallery-failures.json';
 import matchData from './gallery-match.json';
 
 export interface GalleryDetection {
@@ -52,3 +53,6 @@ export interface GalleryMatch {
 }
 
 export const GALLERY_MATCH: Record<string, GalleryMatch | undefined> = matchData;
+
+/** Example screens the model could not turn into a component. Written by `pnpm gallery`. */
+export const GALLERY_FAILURES: { id: string; title: string }[] = failureData;

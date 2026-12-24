@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      #shot { display: inline-block; }
+      #shot { width: 960px; padding: 40px; background: #fff; color: #222; font: 16px/1.5 Georgia, serif; }
+      .g { display: grid; grid-template-columns: 420px 1fr; gap: 44px; }
+      .pic { height: 460px; background: #dfe5da; display: grid; place-items: center; }
+      .mug { position: relative; width: 170px; height: 190px; background: #3d5a45; border-radius: 8px 8px 34px 34px; }
+      .mug::after { content: ''; position: absolute; right: -62px; top: 34px; width: 74px; height: 96px; border: 18px solid #3d5a45; border-left: 0; border-radius: 0 50px 50px 0; }
+      h1 { font-size: 38px; line-height: 1.1; font-weight: normal; }
+      .p { margin: 12px 0 18px; font-size: 22px; }
+      .sw { display: flex; gap: 10px; margin: 10px 0 24px; }
+      .sw i { width: 34px; height: 34px; border-radius: 50%; } .sw i:first-child { outline: 2px solid #222; outline-offset: 3px; }
+      .buy { display: flex; gap: 12px; } .q { border: 1px solid #999; padding: 13px 20px; } .b { flex: 1; background: #222; color: #fff; text-align: center; padding: 13px; }
+      dl { margin-top: 28px; border-top: 1px solid #ccc; font-size: 15px; } dl div { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #ccc; } dt { color: #666; }
+    </style>
+  </head>
+  <body>
+    <div id="shot">
+      <div class="g">
+        <div class="pic"><div class="mug"></div></div>
+        <div>
+          <h1>Stoneware mug, large</h1><p class="p">$34</p>
+          <p>Thrown by hand and glazed twice. Holds a full pint and fits under most espresso machines.</p>
+          <p style="margin-top: 20px">Color: Moss</p>
+          <div class="sw"><i style="background: #3d5a45"></i><i style="background: #b5533c"></i><i style="background: #e8e0d0"></i></div>
+          <div class="buy"><span class="q">1</span><span class="b">Add to cart</span></div>
+          <dl><div><dt>Capacity</dt><dd>16 oz</dd></div><div><dt>Dishwasher safe</dt><dd>Yes</dd></div><div><dt>Ships in</dt><dd>2 days</dd></div></dl>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

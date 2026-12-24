@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import { GALLERY_EXAMPLES, GALLERY_MATCH, type GalleryExample } from '../data/gallery';
+import { GALLERY_EXAMPLES, GALLERY_FAILURES, GALLERY_MATCH, type GalleryExample } from '../data/gallery';
 import { cn } from '../lib/utils';
 
 /** The example on the first screen. */
@@ -12,7 +12,7 @@ const EXAMPLES = [...GALLERY_EXAMPLES].sort(
 
 const matchText = (id: string): string => {
   const match = GALLERY_MATCH[id];
-  return match ? `${match.matched} of ${match.total} elements match` : 'Not measured';
+  return match ? `${match.matched} of ${match.total} elements match` : 'Could not be measured';
 };
 
 /** What people see before they trace anything. */
@@ -137,6 +137,11 @@ export function Landing({
             </li>
           ))}
         </ul>
+        {GALLERY_FAILURES.length > 0 && (
+          <p className="mt-10 text-graphite">
+            No component came back for: {GALLERY_FAILURES.map((f) => f.title).join(', ')}.
+          </p>
+        )}
       </section>
     </div>
   );

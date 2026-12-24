@@ -32,7 +32,14 @@ async function measure({ id, title }) {
   await page.goto('http://localhost:5175/');
   await page.getByRole('button', { name: new RegExp(`${title} example`, 'i') }).click();
   const headline = page.getByRole('heading', { level: 1, name: /^\d+ of \d+ elements match$/ });
-  await headline.waitFor({ timeout: 60_000 });
+  const measured = await headline.waitFor({ timeout: 60_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!measured) {
+    await page.close();
+    return null;
+  }
   const [matched, total] = (await headline.innerText()).match(/\d+/g).map(Number);
   const score = Number((await page.getByText(/^Pixel score/).innerText()).match(/\d+/)[0]);
   const differences = (
@@ -66,12 +73,16 @@ async function measure({ id, title }) {
 
 let failed = false;
 try {
-  const now = Object.fromEntries(await Promise.all(examples.map(measure)));
+  const now = Object.fromEntries((await Promise.all(examples.map(measure))).filter(Boolean));
   for (const [id, m] of Object.entries(now)) {
     console.log(`${id}: ${m.matched} of ${m.total} elements match, pixel score ${m.score}`);
   }
+  for (const { id } of examples) {
+    if (!now[id]) console.error(`${id}: could not be measured`);
+  }
   if (CHECK) {
     const saved = JSON.parse(readFileSync(DATA, 'utf8'));
+    for (const id of Object.keys(saved)) if (!now[id]) failed = true;
     for (const [id, m] of Object.entries(now)) {
       const was = saved[id];
       if (!was || m.total !== was.total) {

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      #shot { display: inline-block; }
+      #shot { width: 720px; padding: 36px; background: #f7f7f5; color: #2a2a28; font: 15px/1.45 'Trebuchet MS', sans-serif; }
+      h1 { font-size: 26px; margin-bottom: 22px; }
+      .row { display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center; padding: 18px 0; border-top: 1px solid #dcdcd6; }
+      .row p { color: #6b6b64; font-size: 14px; }
+      .t { width: 46px; height: 26px; border-radius: 13px; background: #b9b9b1; position: relative; } .t::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+      .t.on { background: #7a3ea1; } .t.on::after { left: 23px; }
+      .sel { border: 1px solid #b9b9b1; background: #fff; padding: 8px 34px 8px 12px; border-radius: 6px; position: relative; } .sel::after { content: ''; position: absolute; right: 13px; top: 14px; width: 7px; height: 7px; border: solid #6b6b64; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+      .act { display: flex; justify-content: flex-end; gap: 10px; padding-top: 22px; border-top: 1px solid #dcdcd6; } .act span { padding: 10px 18px; border-radius: 6px; font-weight: bold; } .save { background: #7a3ea1; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="shot">
+      <h1>Notifications</h1>
+      <div class="row"><div><b>Weekly summary</b><p>Sent every Monday morning.</p></div><span class="t on"></span></div>
+      <div class="row"><div><b>Mentions</b><p>When someone writes your name in a comment.</p></div><span class="t on"></span></div>
+      <div class="row"><div><b>Product news</b><p>New features, about once a month.</p></div><span class="t"></span></div>
+      <div class="row"><div><b>Quiet hours</b><p>Nothing is sent during these hours.</p></div><span class="sel">10 pm to 7 am</span></div>
+      <div class="act"><span>Cancel</span><span class="save">Save changes</span></div>
+    </div>
+  </body>
+</html>

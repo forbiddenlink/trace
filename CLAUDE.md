@@ -38,9 +38,9 @@ pnpm test:ui          # vitest --ui
 pnpm test:coverage    # vitest --coverage
 pnpm test:e2e         # playwright test (own dev server on port 5174)
 pnpm test:e2e:ui      # playwright test --ui
-pnpm gallery          # scripts/build-gallery.mjs: screenshots each mockup in
-                      # scripts/gallery-mockups/, runs the real generation pipeline
-                      # against it, writes public/examples/gallery.json
+pnpm gallery          # scripts/build-gallery.mjs: screenshots the mockups in
+                      # scripts/gallery-mockups/ that have no result yet, runs the real
+                      # generation pipeline (needs a Gemini key), writes src/data/gallery.json
 pnpm measure          # scripts/measure-gallery.mjs: measures each cached example in the
                       # real app, writes src/data/gallery-match.json and the result images
                       # the landing page shows. --check fails if an example got worse

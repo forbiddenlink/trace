@@ -487,10 +487,23 @@ export function commonScale(m: MatchResult): number {
   return share >= 0.6 ? scale : 1;
 }
 
-/** How many parts came out right, of those that can be judged on their own. */
+/**
+ * How many of the rendered parts came out right. A container is right when it did not move and
+ * everything inside it is right, so the total never depends on how the parts were judged.
+ */
 export function countMatches(m: MatchResult): { matched: number; total: number } {
-  const judged = m.parts.filter((p) => p.status !== 'group' && p.status !== 'unlinked');
-  return { matched: judged.filter((p) => p.status === 'match').length, total: judged.length };
+  const linked = m.parts.filter((p) => p.status !== 'unlinked');
+  const isRight = (p: PartResult): boolean =>
+    p.status === 'match' ||
+    (p.status === 'group' &&
+      linked.every(
+        (q) =>
+          q === p ||
+          q.status === 'match' ||
+          q.status === 'group' ||
+          !(p.rendered && q.rendered && contains(p.rendered, q.rendered)),
+      ));
+  return { matched: linked.filter(isRight).length, total: linked.length };
 }
 
 /** Cuts a region out of a plane, reading it at another scale. */
