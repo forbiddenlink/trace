@@ -2,7 +2,7 @@
 
 **Paste a screenshot. Get a real, runnable React component.**
 
-![Trace turning a login-form screenshot into a live React component with an accessibility score](docs/demo.gif)
+![Trace comparing a login screenshot with the component made from it, element by element](docs/demo.gif)
 
 Live demo: **https://trace-seven-ashen.vercel.app**
 
