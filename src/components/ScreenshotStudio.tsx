@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CodeEditorRef } from '@codesandbox/sandpack-react';
 import { cn } from '../lib/utils';
 import { blobToDataUrl, canvasToBlob, prepareImage } from '../services/vision';
@@ -11,7 +11,6 @@ import type { MatchState } from './workspace/useMatch';
 import { fixRequest, tracedParts, verdict, type TracedPart } from './workspace/parts';
 import { addVersion, keepEdits, type History, type Version } from './workspace/versions';
 import { LinkLine, OverlayImage, SourceTargets } from './workspace/Stage';
-import { Sandbox } from './workspace/Sandbox';
 import { useWidth } from './workspace/useWidth';
 import { DifferencesPanel, RefinePanel } from './workspace/panels';
 import {
@@ -21,6 +20,10 @@ import {
   type A11yViolation,
 } from '../lib/preview/a11y';
 import { friendlyError } from './ScreenshotStudio.logic';
+
+/** Most of the app's code, and the first screen does not need it. */
+const loadSandbox = () => import('./workspace/Sandbox');
+const Sandbox = lazy(() => loadSandbox().then((m) => ({ default: m.Sandbox })));
 
 const SECONDARY =
   'min-h-10 rounded border border-line-strong px-4 text-sm font-semibold text-ink hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40';
@@ -791,6 +794,11 @@ export function ScreenshotStudio() {
     [code],
   );
 
+  // Fetched once the first screen is up, so a result still opens at once.
+  useEffect(() => {
+    loadSandbox().catch(() => {}); // Opening a result tries again and reports a failure.
+  }, []);
+
   // Each view opens at its top with focus on its heading, not wherever the last one was scrolled.
   const wasWorkspace = useRef(showWorkspace);
   useEffect(() => {
@@ -1120,58 +1128,67 @@ export function ScreenshotStudio() {
                       </div>
                     )}
                     {code && (
-                      <Sandbox
-                        // A new version gets a new iframe. The accessibility check only runs when
-                        // the entry file mounts, so a hot update would leave its score stale.
-                        key={generation}
-                        files={sandboxFiles}
-                        dark={dark}
-                        code={code}
-                        busy={busy}
-                        showCode={view === 'code'}
-                        frameRef={resultFrameRef}
-                        editorRef={editorRef}
-                        size={resultSize}
-                        scale={scale}
-                        active={view === 'side' ? active : null}
-                        imageUrl={imageUrl}
-                        boxes={boxes}
-                        onSelect={setSelected}
-                        onMatch={handleMatch}
-                        onEdit={setCurrentCode}
-                        onFixError={handleAutoFix}
-                        onFixA11y={handleFixA11y}
-                        overlay={
-                          view === 'overlay' && imageUrl && (
-                              <OverlayImage
-                                imageUrl={imageUrl}
-                                sourceSize={sourceSize}
-                                offset={measured?.match.offset ?? { x: 0, y: 0 }}
-                                width={resultSize.w}
-                                cut={cut}
-                              />
-                          )
+                      <Suspense
+                        fallback={
+                          <div
+                            className="bg-white shadow-md"
+                            style={{ width: resultSize.w * scale, height: resultSize.h * scale }}
+                          />
                         }
                       >
-                        {view === 'overlay' && (
-                          <label
-                            className="mt-3 flex items-center gap-3 text-sm text-graphite"
-                            style={{ maxWidth: resultSize.w * scale }}
-                          >
-                            Result
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              value={cut}
-                              onChange={(e) => setCut(Number(e.target.value))}
-                              aria-label="How much of the screenshot covers the result"
-                              className="h-10 min-w-0 flex-1 accent-compass"
-                            />
-                            Screenshot
-                          </label>
-                        )}
-                      </Sandbox>
+                        <Sandbox
+                          // A new version gets a new iframe. The accessibility check only runs when
+                          // the entry file mounts, so a hot update would leave its score stale.
+                          key={generation}
+                          files={sandboxFiles}
+                          dark={dark}
+                          code={code}
+                          busy={busy}
+                          showCode={view === 'code'}
+                          frameRef={resultFrameRef}
+                          editorRef={editorRef}
+                          size={resultSize}
+                          scale={scale}
+                          active={view === 'side' ? active : null}
+                          imageUrl={imageUrl}
+                          boxes={boxes}
+                          onSelect={setSelected}
+                          onMatch={handleMatch}
+                          onEdit={setCurrentCode}
+                          onFixError={handleAutoFix}
+                          onFixA11y={handleFixA11y}
+                          overlay={
+                            view === 'overlay' && imageUrl && (
+                                <OverlayImage
+                                  imageUrl={imageUrl}
+                                  sourceSize={sourceSize}
+                                  offset={measured?.match.offset ?? { x: 0, y: 0 }}
+                                  width={resultSize.w}
+                                  cut={cut}
+                                />
+                            )
+                          }
+                        >
+                          {view === 'overlay' && (
+                            <label
+                              className="mt-3 flex items-center gap-3 text-sm text-graphite"
+                              style={{ maxWidth: resultSize.w * scale }}
+                            >
+                              Result
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                value={cut}
+                                onChange={(e) => setCut(Number(e.target.value))}
+                                aria-label="How much of the screenshot covers the result"
+                                className="h-10 min-w-0 flex-1 accent-compass"
+                              />
+                              Screenshot
+                            </label>
+                          )}
+                        </Sandbox>
+                      </Suspense>
                     )}
                   </section>
 
