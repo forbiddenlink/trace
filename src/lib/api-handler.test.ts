@@ -56,6 +56,15 @@ describe('POST /api/generate', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('says new traces are paused when the AI credit has run out', async () => {
+    generateObject.mockRejectedValue(new Error('Your prepayment credits are depleted. See secret'));
+    const res = await post({ imageDataUrl: image });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      error: 'Trace cannot make new components right now. The saved examples still work.',
+    });
+  });
+
   it('refuses oversized code before calling the model', async () => {
     const res = await post({
       imageDataUrl: image,

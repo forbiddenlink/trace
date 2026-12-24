@@ -668,6 +668,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: detail });
     }
     console.error('[api/generate] generation failed:', detail);
+    // Retrying cannot help here, so do not suggest it.
+    if (/credits are depleted/i.test(detail)) {
+      return res.status(503).json({
+        error: 'Trace cannot make new components right now. The saved examples still work.',
+      });
+    }
     return res.status(500).json({ error: 'Generation failed. Please try again.' });
   }
 }
