@@ -127,9 +127,8 @@ export function normalizeAxeViolations(raw: unknown): A11yViolation[] {
 
 /**
  * Marker prefix on a console.log line carrying the a11y payload. Sandpack relays iframe
- * console output to the parent via its client protocol (the same channel
- * SandpackErrorWatcher uses), so we piggyback on console rather than raw postMessage —
- * a raw postMessage from the sandboxed preview iframe does not reach the Trace window.
+ * console output to the parent via its client protocol, the same channel
+ * SandpackErrorWatcher uses.
  */
 export const A11Y_CONSOLE_MARKER = '__TRACE_A11Y__';
 
@@ -141,7 +140,7 @@ export const AXE_CDN_URL = 'https://cdn.jsdelivr.net/npm/axe-core@4/axe.min.js';
  * <script> into the preview iframe's own <head> (the same pattern the entry uses for
  * Tailwind), polls until \`window.axe\` exists, runs the audit against the rendered DOM
  * after mount, and reports via console.log. Sandpack relays iframe console to the Trace
- * window; a raw postMessage from the sandboxed preview iframe does not reach it.
+ * window.
  *
  * Robustness: depending on \`customSetup.dependencies\` to bundle axe-core was slow/flaky
  * and the client-side timeout fired before axe was ready. Injecting the prebuilt UMD
@@ -245,6 +244,7 @@ export const A11Y_ENTRY_SOURCE = `import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './a11y';
+import './measure';
 
 // Tailwind: the Play CDN is a <script>, not a stylesheet. Sandpack's
 // \`externalResources\` injects bare URLs as <link> tags (so Tailwind never

@@ -100,18 +100,12 @@ export interface Detection {
   label: string;
   componentName: string;
   variant?: string;
-  confidence: number;
   /**
    * Bounding box of this element in the screenshot, normalized 0-1000 in
    * Gemini's native [ymin, xmin, ymax, xmax] order (y first). Optional so older
    * cached gallery results without boxes still type-check. Length 4 at runtime.
    */
   box?: number[];
-  /**
-   * Honest mapping confidence band: grounded = clean catalog match,
-   * inferred = reasonable with some uncertainty, guessed = low confidence.
-   */
-  grounding?: 'grounded' | 'inferred' | 'guessed';
 }
 
 export interface GenResult {
@@ -229,21 +223,11 @@ const detectionSchema = z.object({
     .string()
     .optional()
     .describe('The catalog variant that best matches, e.g. "outline". Omit if not applicable.'),
-  confidence: z
-    .number()
-    .min(0)
-    .max(1)
-    .describe('Confidence (0-1) that this mapping is correct.'),
   box: z
     .array(z.number().min(0).max(1000))
     .length(4)
     .describe(
       'Bounding box [ymin, xmin, ymax, xmax] of this element in the screenshot, normalized 0-1000 (y first).',
-    ),
-  grounding: z
-    .enum(['grounded', 'inferred', 'guessed'])
-    .describe(
-      'grounded = maps cleanly to a catalog component; inferred = reasonable mapping with some uncertainty; guessed = low confidence / no good catalog match.',
     ),
 });
 
@@ -281,15 +265,11 @@ You will be given a screenshot of a user interface. Do TWO things:
 
 1) DETECT every distinct UI element in the screenshot. For each, map it to the closest
    component from the CATALOG WHITELIST below (by name), pick the best-fitting variant
-   when one applies, give it a short human label, and a confidence score (0-1).
+   when one applies, and give it a short human label.
    Also return for EACH detection:
    - "box": the element's bounding box in the screenshot as [ymin, xmin, ymax, xmax],
      normalized 0-1000 (y FIRST — Gemini's native box format). Be precise: the box
      should tightly enclose the visible element.
-   - "grounding": an honest assessment of the catalog mapping —
-     "grounded" if it maps cleanly to a catalog component,
-     "inferred" if it is a reasonable mapping with some uncertainty,
-     "guessed" if confidence is low or there is no good catalog match.
    Return these in "detections".
 
 2) GENERATE one self-contained TypeScript React file (the "jsx" field) that visually
@@ -307,6 +287,11 @@ STRICT RULES for the generated "jsx":
 - Style ONLY with Tailwind utility classes (Tailwind is provided via CDN at runtime).
 - No external network calls, no fetch, no images from the internet (use colored
   placeholders / Tailwind backgrounds or lucide icons instead).
+- Mark where each detection ended up: put \`data-trace="N"\` on the outermost DOM element of
+  detection N, where N is its 0-based position in "detections". Use every N at most once. When
+  the element is rendered by one of your own sub-components, pass \`data-trace\` to it and
+  forward it to the DOM element.
+- Format the code: one element per line, 2-space indentation, real line breaks.
 - Keep it accessible: real button/label/input elements, sensible aria where helpful.
 
 If the image contains hand-drawn marks (arrows, scribbles, circles, or text) in
@@ -358,7 +343,8 @@ ${previousJsx}
 
 Return CORRECTED, self-contained App.tsx in the "jsx" field, obeying ALL the rules above
 (only react + lucide-react imports, Tailwind classes, default-exported \`App\`). Fix the
-issues above; do not reintroduce them.`;
+issues above; do not reintroduce them. Keep the \`data-trace\` attributes matched to the
+"detections" you return.`;
 }
 
 /**
@@ -419,7 +405,7 @@ const MAX_ERROR_MESSAGE_CHARS = 4_000;
  * Cap on model output tokens per generateObject call, to bound cost. Gemini 2.5
  * spends "thoughts" tokens against this budget before emitting the structured
  * object, so the cap must cover reasoning + the (sizeable) jsx field + the
- * per-detection box/grounding fields, or the JSON is truncated mid-string.
+ * per-detection boxes, or the JSON is truncated mid-string.
  *
  * Measured failure (2026-06): with an 8000 cap, Gemini 2.5 flash spent ~6800
  * tokens on reasoning and only ~1200 on output, truncating the JSON

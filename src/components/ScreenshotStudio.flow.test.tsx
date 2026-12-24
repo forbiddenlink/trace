@@ -105,7 +105,51 @@ describe('studio keeps the user’s work', () => {
     expect(sent[0]).toMatchObject({ previousJsx: 'my edit', errorMessage: 'make it green' });
     await waitFor(async () => expect((await editor()).value).toBe('refined'));
     expect(instruction().value).toBe('');
-    expect(screen.getByText('1 edit')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'make it green' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
+  it('opens an earlier version with its hand edits, and keeps the later one', async () => {
+    fireEvent.change(await openExample(), { target: { value: 'my edit' } });
+    replies = [{ body: component('refined') }];
+    fireEvent.change(instruction(), { target: { value: 'make it green' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Refine' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'First trace' }));
+    await waitFor(async () => expect((await editor()).value).toBe('my edit'));
+    fireEvent.click(screen.getByRole('button', { name: 'make it green' }));
+    await waitFor(async () => expect((await editor()).value).toBe('refined'));
+  });
+
+  it('restores the version list after a refresh', async () => {
+    const version = (label: string) => ({ label, result: component(label), code: label });
+    window.sessionStorage.setItem(
+      'trace-current',
+      JSON.stringify({
+        imageUrl: PNG,
+        result: component('two'),
+        code: 'two',
+        history: { versions: [version('one'), version('two')], current: 1 },
+      }),
+    );
+    render(<ScreenshotStudio />);
+    fireEvent.click(await screen.findByRole('button', { name: 'one' }));
+    await waitFor(async () => expect((await editor()).value).toBe('one'));
+  });
+
+  it('downloads the hand-edited code without the tracing attributes', async () => {
+    let saved: Blob | undefined;
+    vi.stubGlobal('URL', Object.assign(URL, {
+      createObjectURL: (blob: Blob) => ((saved = blob), 'blob:x'),
+      revokeObjectURL: () => {},
+    }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    fireEvent.change(await openExample(), { target: { value: '<p data-trace="0">mine</p>' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(saved?.size).toBe('<p>mine</p>'.length);
+    click.mockRestore();
   });
 
   it('copies the hand-edited code', async () => {
@@ -116,7 +160,7 @@ describe('studio keeps the user’s work', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('my edit'));
   });
 
-  it('keeps the instruction, the edits, and the count when a refine fails', async () => {
+  it('keeps the instruction and the edits, and adds no version, when a refine fails', async () => {
     fireEvent.change(await openExample(), { target: { value: 'my edit' } });
     replies = [{ status: 500, body: {} }];
     fireEvent.change(instruction(), { target: { value: 'make it green' } });
@@ -124,7 +168,7 @@ describe('studio keeps the user’s work', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(instruction().value).toBe('make it green');
     expect((await editor()).value).toBe('my edit');
-    expect(screen.queryByText(/^\d+ edits?$/)).toBeNull();
+    expect(screen.queryByText('Versions')).toBeNull();
   });
 
   it('keeps the current component when tracing a new screenshot fails', async () => {

@@ -1,4 +1,5 @@
 import type { GalleryExample } from '../data/gallery';
+import { stripTraceIds } from '../lib/preview/measure';
 
 /** One labelled detection on the plate: a box on the screenshot, tied to a line of generated code. */
 export interface PlateMark {
@@ -33,7 +34,8 @@ export function findUsageLine(jsx: string, componentName: string, nth: number): 
 
 /** Build marks from detection indices of a cached example. Unlocatable detections are dropped. */
 export function buildMarks(example: GalleryExample, detectionIndices: number[]): PlateMark[] {
-  const { detections, jsx } = example.result;
+  const { detections } = example.result;
+  const jsx = stripTraceIds(example.result.jsx);
   const marks: PlateMark[] = [];
   for (const idx of detectionIndices) {
     const d = detections[idx];

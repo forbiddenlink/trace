@@ -4,13 +4,18 @@
  */
 const KEY = 'trace-current';
 
-export interface SavedTrace<Result> {
+export interface SavedResult {
+  detections: unknown[];
+}
+
+export interface SavedTrace<Result, Version = unknown> {
   imageUrl: string;
   result: Result;
   code: string;
+  history?: { versions: Version[]; current: number };
 }
 
-export function saveTrace<Result>(trace: SavedTrace<Result>): void {
+export function saveTrace<Result, Version>(trace: SavedTrace<Result, Version>): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(trace));
   } catch {
@@ -19,11 +24,30 @@ export function saveTrace<Result>(trace: SavedTrace<Result>): void {
   }
 }
 
-export function loadTrace<Result extends { detections: unknown[] }>(): SavedTrace<Result> | null {
+function isHistory(history: unknown): boolean {
+  if (!history || typeof history !== 'object') return false;
+  const { versions, current } = history as { versions?: unknown; current?: unknown };
+  return (
+    Array.isArray(versions) &&
+    typeof current === 'number' &&
+    current in versions &&
+    versions.every(
+      (v) =>
+        typeof v?.label === 'string' &&
+        typeof v.code === 'string' &&
+        Array.isArray(v.result?.detections),
+    )
+  );
+}
+
+export function loadTrace<Result extends SavedResult, Version = unknown>(): SavedTrace<
+  Result,
+  Version
+> | null {
   try {
     const raw = window.sessionStorage.getItem(KEY);
     if (!raw) return null;
-    const saved = JSON.parse(raw) as Partial<SavedTrace<Result>>;
+    const saved = JSON.parse(raw) as Partial<SavedTrace<Result, Version>>;
     if (
       typeof saved.imageUrl !== 'string' ||
       typeof saved.code !== 'string' ||
@@ -32,7 +56,9 @@ export function loadTrace<Result extends { detections: unknown[] }>(): SavedTrac
     ) {
       return null;
     }
-    return saved as SavedTrace<Result>;
+    // The component is still worth restoring without its history.
+    if (!isHistory(saved.history)) delete saved.history;
+    return saved as SavedTrace<Result, Version>;
   } catch {
     return null;
   }
