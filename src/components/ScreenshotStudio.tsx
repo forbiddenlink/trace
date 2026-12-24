@@ -1502,7 +1502,7 @@ export function ScreenshotStudio() {
                         <div className="mt-4">
                           <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
                           <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
-                          <UnstyledOpenInCodeSandboxButton className="mt-3 text-sm font-semibold text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40">
+                          <UnstyledOpenInCodeSandboxButton className="mt-3 min-h-9 text-sm font-semibold text-compass underline underline-offset-2 hover:text-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40">
                             Open in CodeSandbox
                           </UnstyledOpenInCodeSandboxButton>
                         </div>
