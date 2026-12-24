@@ -81,6 +81,7 @@ export async function isRateLimitedDurable(ip: string): Promise<boolean> {
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { google } from '@ai-sdk/google';
+import * as Sentry from '@sentry/node';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 
@@ -586,6 +587,28 @@ function isRateLimited(ip: string): boolean {
 }
 
 /**
+ * Report a failed generation to Sentry, if it is configured. Sends only the error's type and
+ * status: the provider's message and request can hold the prompt, the image or a key.
+ */
+async function reportFailure(error: unknown): Promise<void> {
+  const dsn = process.env.VITE_SENTRY_DSN;
+  if (!dsn) return;
+  // The default integrations would attach the request, so leave them out.
+  if (!sentryReady) {
+    Sentry.init({ dsn, defaultIntegrations: false, environment: process.env.VERCEL_ENV });
+    sentryReady = true;
+  }
+  const name = error instanceof Error ? error.name : 'Error';
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  Sentry.captureException(
+    new Error(`Generation failed: ${name}${typeof status === 'number' ? ` ${status}` : ''}`),
+  );
+  // The function can be frozen as soon as it responds.
+  await Sentry.flush(2000);
+}
+let sentryReady = false;
+
+/**
  * POST /api/generate
  * Body: {
  *   imageDataUrl: string,          // a data:<mime>;base64,<payload> URL
@@ -668,6 +691,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: detail });
     }
     console.error('[api/generate] generation failed:', detail);
+    await reportFailure(error);
     // Retrying cannot help here, so do not suggest it.
     if (/credits are depleted/i.test(detail)) {
       return res.status(503).json({

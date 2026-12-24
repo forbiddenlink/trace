@@ -4,6 +4,13 @@ const { generateText } = vi.hoisted(() => ({ generateText: vi.fn() }));
 vi.mock('ai', () => ({ generateText, Output: { object: (o: unknown) => o } }));
 vi.mock('@ai-sdk/google', () => ({ google: (id: string) => id }));
 
+const sentry = vi.hoisted(() => ({
+  init: vi.fn(),
+  captureException: vi.fn(),
+  flush: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@sentry/node', () => sentry);
+
 import handler from '../../api/generate';
 
 const image = `data:image/png;base64,${btoa('png')}`;
@@ -39,6 +46,9 @@ describe('POST /api/generate', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('VITE_SENTRY_DSN', 'https://key@example.com/1');
+    sentry.captureException.mockClear();
+    sentry.flush.mockClear();
     generateText.mockReset();
     generateText.mockResolvedValue({
       output: { detections: [], jsx, componentsUsed: [], notes: '' },
@@ -110,5 +120,22 @@ describe('POST /api/generate', () => {
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('abc');
+  });
+
+  it('reports a failed generation without the provider message', async () => {
+    generateText.mockRejectedValue(
+      Object.assign(new Error('secret project abc'), { name: 'AI_APICallError', statusCode: 429 }),
+    );
+    await post({ imageDataUrl: image });
+    expect(sentry.captureException).toHaveBeenCalledOnce();
+    const reported = sentry.captureException.mock.calls[0][0] as Error;
+    expect(reported.message).toBe('Generation failed: AI_APICallError 429');
+    expect(`${reported.stack}${String(reported.cause)}`).not.toContain('abc');
+    expect(sentry.flush).toHaveBeenCalledOnce();
+  });
+
+  it('does not report a bad upload', async () => {
+    await post({ imageDataUrl: `data:image/svg+xml;base64,${btoa('<svg/>')}` });
+    expect(sentry.captureException).not.toHaveBeenCalled();
   });
 });
