@@ -105,11 +105,72 @@ test.describe('Trace - dark mode (editor theme) persists', () => {
       .poll(() => page.evaluate(() => window.localStorage.getItem('trace-studio-theme')))
       .toBe('dark');
 
+    // The open component is restored too, so there is nothing to reopen.
     await page.reload();
-    await page.getByRole('button', { name: /Pricing card example/i }).click();
     await expect(page.getByRole('button', { name: /editor/i })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
+  });
+});
+
+test.describe('Trace - work is not lost', () => {
+  const preview = (page: Page) => page.frameLocator('iframe.sp-preview-iframe');
+
+  test('an example opens at the top of the page with its heading focused', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Pricing card example/i }).click();
+    const heading = page.getByRole('heading', { level: 1, name: 'Your component' });
+    await expect(heading).toBeInViewport();
+    await expect(heading).toBeFocused();
+  });
+
+  test('copy uses hand edits, and they survive a refresh', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await loadPricingCardExample(page);
+    await page.getByRole('button', { name: 'Code', exact: true }).click();
+    const editor = page.locator('.cm-content');
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+Home');
+    await page.keyboard.type('// my edit');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Copy code' }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toMatch(/^\/\/ my edit/);
+    // Saving is debounced.
+    await expect
+      .poll(() => page.evaluate(() => window.sessionStorage.getItem('trace-current') ?? ''))
+      .toContain('my edit');
+    await page.reload();
+    await page.getByRole('button', { name: 'Code', exact: true }).click();
+    await expect(editor).toContainText('// my edit');
+  });
+
+  test('a component that crashes gets no accessibility score', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem(
+        'trace-current',
+        JSON.stringify({
+          imageUrl: '/examples/pricing-card.png',
+          code: "export default function App() { throw new Error('boom'); }",
+          result: { detections: [], jsx: 'x', componentsUsed: [], notes: '' },
+        }),
+      );
+    });
+    await page.goto('/');
+    await expect(page.getByTestId('a11y-panel')).toContainText('did not render', {
+      timeout: 25_000,
+    });
+  });
+
+  test('a clean component is not marked down for the preview page around it', async ({ page }) => {
+    await loadPricingCardExample(page);
+    await expect(preview(page).locator('#root > *').first()).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('a11y-panel')).toContainText('axe-core', { timeout: 25_000 });
+    await expect(page.getByTestId('a11y-panel')).not.toContainText('region');
+    const score = page.getByLabel(/Accessibility score \d+ out of 100/);
+    console.log(await score.getAttribute('aria-label'));
+    await expect(score).toHaveAttribute('aria-label', 'Accessibility score 100 out of 100');
   });
 });

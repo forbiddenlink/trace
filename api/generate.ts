@@ -1,11 +1,12 @@
 /**
  * Durable limit for the paid endpoint. When UPSTASH_REDIS_REST_URL and
  * UPSTASH_REDIS_REST_TOKEN are set, a shared Upstash sliding window applies per IP, plus a
- * global ceiling (GLOBAL_RATE_LIMIT_MAX per hour, default 300) so rotating IPs cannot multiply
- * spend. Without them the in-memory limiter above is used (one production warning). If the
- * store errors or times out it fails closed. Returns true when the request must be refused.
+ * hourly per-IP allowance (IP_HOURLY_RATE_LIMIT_MAX, default 40) so one visitor cannot use up
+ * the global ceiling (GLOBAL_RATE_LIMIT_MAX per hour, default 300) that caps total spend.
+ * Without them the in-memory limiter above is used (one production warning). If the store errors or times out it fails closed. Returns true when the request must be refused.
  */
 const GLOBAL_RATE_LIMIT_MAX = Number(process.env.GLOBAL_RATE_LIMIT_MAX ?? 300);
+const IP_HOURLY_RATE_LIMIT_MAX = Number(process.env.IP_HOURLY_RATE_LIMIT_MAX ?? 40);
 let warnedNoRedis = false;
 const durableLimiters = new Map<string, Promise<{ limit(k: string): Promise<{ success: boolean; reason?: string }> }>>();
 
@@ -47,6 +48,10 @@ export async function isRateLimitedDurable(ip: string): Promise<boolean> {
     const a = await perIp.limit(ip);
     if (a.reason === 'timeout') throw new Error('rate limit store timed out');
     if (!a.success) return true;
+    const perIpHour = await durableLimiter('ip-hour', IP_HOURLY_RATE_LIMIT_MAX, '3600 s');
+    const h = await perIpHour.limit(ip);
+    if (h.reason === 'timeout') throw new Error('rate limit store timed out');
+    if (!h.success) return true;
     const global = await durableLimiter('global', GLOBAL_RATE_LIMIT_MAX, '3600 s');
     const b = await global.limit('all');
     if (b.reason === 'timeout') throw new Error('rate limit store timed out');
@@ -397,9 +402,18 @@ const ALLOWED_IMAGE_MIME = /^image\/(png|jpeg|jpg|webp|gif)$/i;
 
 /**
  * Max accepted size of the decoded image (in bytes). Bounds request cost/latency.
- * ~4MB of raw image data; base64 is ~33% larger on the wire.
+ * Base64 is ~33% larger on the wire and Vercel refuses bodies over 4.5 MB, so anything
+ * above this would fail there first. The browser scales larger images down before sending.
  */
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+/**
+ * Caps on the text sent back for a repair or refine. Both go straight into the prompt, so
+ * without a cap one request could carry megabytes of billed input. A full generation tops
+ * out near 16k output tokens, well under the code cap.
+ */
+const MAX_PREVIOUS_JSX_CHARS = 80_000;
+const MAX_ERROR_MESSAGE_CHARS = 4_000;
 
 /**
  * Cap on model output tokens per generateObject call, to bound cost. Gemini 2.5
@@ -474,7 +488,7 @@ export async function generateFromScreenshot(
 
   // Size guard: bound decoded image size before allocating a Buffer / calling Gemini.
   if (approxBase64Bytes(parsed.data) > MAX_IMAGE_BYTES) {
-    throw new Error('That image is too large. Please try one under 4 MB.');
+    throw new Error('That image is too large. Please try a smaller one.');
   }
 
   const modelId = process.env.GEMINI_MODEL ?? 'gemini-3.6-flash';
@@ -596,16 +610,8 @@ function isRateLimited(ip: string): boolean {
  * Returns: GenResult JSON ({ detections, jsx, componentsUsed, notes, repairs }).
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    return res.status(204).end();
-  }
-
   // Kill switch: lets an operator disable the public paid endpoint without a redeploy.
   if (process.env.TRACE_DISABLED === '1') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
     return res.status(503).json({ error: 'Trace is temporarily unavailable' });
   }
 
@@ -615,7 +621,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Best-effort per-IP throttle on the paid endpoint before any model work.
   if (await isRateLimitedDurable(clientIp(req))) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Retry-After', String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
     return res.status(429).json({ error: 'Too many requests. Please slow down and try again in a minute.' });
   }
@@ -631,17 +636,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // Body-size guard: reject oversized image payloads before any Gemini work. The
   // base64 string is ~33% larger than the decoded image, so allow headroom over
-  // the 4MB decoded cap and let generateFromScreenshot do the exact decoded check.
+  // the decoded cap and let generateFromScreenshot do the exact decoded check.
   if (imageDataUrl.length > Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 1024) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    return res.status(413).json({ error: 'That image is too large. Please try one under 4 MB.' });
+    return res.status(413).json({ error: 'That image is too large. Please try a smaller one.' });
+  }
+
+  if (typeof previousJsx === 'string' && previousJsx.length > MAX_PREVIOUS_JSX_CHARS) {
+    return res.status(413).json({ error: 'That component is too large to change in one step.' });
+  }
+  // A person writes the refine text, so tell them. Compiler and axe output is only trimmed.
+  if (
+    repairReason === 'refine' &&
+    typeof errorMessage === 'string' &&
+    errorMessage.length > MAX_ERROR_MESSAGE_CHARS
+  ) {
+    return res.status(413).json({ error: 'That request is too large. Please shorten it.' });
   }
 
   const repair =
     typeof previousJsx === 'string' && typeof errorMessage === 'string'
       ? {
           previousJsx,
-          errorMessage,
+          errorMessage: errorMessage.slice(0, MAX_ERROR_MESSAGE_CHARS),
           repairReason:
             repairReason === 'a11y'
               ? ('a11y' as const)
@@ -653,11 +669,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const result = await generateFromScreenshot(imageDataUrl, repair);
-    res.setHeader('Access-Control-Allow-Origin', '*');
     return res.status(200).json(result);
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'Generation failed';
-    res.setHeader('Access-Control-Allow-Origin', '*');
     // Input-validation errors are safe to return. Anything else may contain
     // provider internals (including secrets echoed in request headers), so log
     // it server-side only and return a generic message to the client.

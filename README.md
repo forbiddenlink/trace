@@ -2,25 +2,25 @@
 
 **Paste a screenshot. Get a real, runnable React component.**
 
-![Trace turning a login-form screenshot into a live, grounded React component with an accessibility score](docs/demo.gif)
+![Trace turning a login-form screenshot into a live React component with an accessibility score](docs/demo.gif)
 
 Live demo: **https://trace-seven-ashen.vercel.app**
 
 ## What it does
 
-Trace turns a UI screenshot into a self-contained React + TypeScript component you can run, edit, and ship. Paste from your clipboard, drop a PNG, upload a file, or click a cached example that needs no key. Google Gemini recreates the layout as a real component, grounded in a shadcn-style component catalog, and renders it live in an editable sandbox so you can see the result and tweak it on the spot. It also shows you exactly what it detected, how confident it was, and which pixels became which component.
+Trace turns a UI screenshot into a self-contained React + TypeScript component you can run, edit, and ship. Paste from your clipboard, drop a PNG, upload a file, or click a cached example that needs no key. Google Gemini recreates the layout as a real component, using a built-in set of shadcn-style patterns, and renders it live in an editable sandbox so you can see the result and tweak it on the spot. It also shows you what it detected and where, with the model's own estimate of how sure it was.
 
 ## Why it's different
 
-1. **Design-system grounding.** Generation is constrained to a real component catalog (an in-prompt whitelist), so Trace reuses actual components and variants instead of inventing generic markup. No vector database, no credentials.
+1. **A fixed set of patterns.** The prompt carries a small catalog of shadcn-style components and variants, and the model is told to build from those. The output is one self-contained file: it does not import your design system.
 2. **Trace lines.** Animated draftsman construction lines wire each region of the screenshot to its inspector row to its place in the preview, with bidirectional hover-to-locate. The name is literal: you can see which part of the screenshot became which component.
-3. **"What the AI sees" inspector with honest confidence.** Every detected element gets a numbered bounding box on the screenshot, a mapped component and variant, a confidence reading, and an honest grounding tag: grounded, inferred, or guessed. Low-confidence regions can be refined with one click.
+3. **"What the AI sees" inspector.** Every detected element gets a numbered box on the screenshot, a mapped component and variant, and a grounded, inferred, or guessed tag. The confidence number and the tag are the model's own report, not a measurement. Regions it was unsure of can be refined with one click.
 4. **Live, editable preview.** The component renders in a Sandpack sandbox (Tailwind via CDN) you can edit in place, not a static screenshot of code.
 5. **Self-repair loop.** Generated code is compile-checked and auto-fixed by re-prompting on failure. Runtime errors in the preview get a one-click "Ask Trace to fix it" that re-prompts with the error.
 6. **Accessibility score, then fix.** axe-core runs against the rendered component for a 0-100 score plus a violations list, with a one-click "Fix accessibility" that re-prompts Gemini to resolve them.
 7. **Refine in plain language, or draw on it.** Refine the current component with a text prompt, or scribble notes directly on the screenshot in vermilion and Trace treats the marks as instructions, not as UI to recreate.
 
-A draftsman plotter loading sequence narrates the wait (detecting, grounding, drafting, checking accessibility), and the whole app wears a deliberate precision-drafting look: vellum, graphite, and vermilion, reticle frames, dimension annotations, Space Grotesk and Public Sans.
+A draftsman plotter loading sequence narrates the wait (detecting, matching, drafting, checking accessibility), and the whole app wears a deliberate precision-drafting look: vellum, graphite, and vermilion, reticle frames, dimension annotations, Space Grotesk and Public Sans.
 
 ## How it works
 
@@ -28,7 +28,7 @@ A draftsman plotter loading sequence narrates the wait (detecting, grounding, dr
 Screenshot (paste / drop / upload / cached example)
         |
         v
-Gemini grounded generation  (catalog whitelist in prompt)
+Gemini generation  (component catalog in prompt)
         |
         +--> "What the AI sees" inspector  (bounding boxes + confidence + grounded/inferred/guessed)
         |          ^
@@ -69,7 +69,7 @@ Set your Gemini key in `.env`:
 GOOGLE_GENERATIVE_AI_API_KEY=your-key-here
 ```
 
-This is the only required key. Grounding is done with an in-prompt catalog, so there is no search service to configure.
+This is the only required key. The component catalog is part of the prompt, so there is no search service to configure.
 
 ```bash
 pnpm dev
@@ -82,7 +82,7 @@ Open http://localhost:5173.
 All optional; the names below are read in `api/generate.ts`, `src/sentry.ts`, and the app:
 
 - `GEMINI_MODEL`: override the model (default `gemini-3.6-flash`)
-- `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `GLOBAL_RATE_LIMIT_MAX`: per-IP and global request limits (defaults 10 per minute and 300 per hour)
+- `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `IP_HOURLY_RATE_LIMIT_MAX`, `GLOBAL_RATE_LIMIT_MAX`: request limits per visitor per minute (10), per visitor per hour (40), and for everyone per hour (300)
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`: make the rate limits durable across serverless instances
 - `TRACE_DISABLED`: kill switch for generation
 - `VITE_SENTRY_DSN`: error reporting

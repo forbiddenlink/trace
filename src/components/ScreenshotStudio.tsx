@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   SandpackProvider,
@@ -10,7 +10,8 @@ import {
 } from '@codesandbox/sandpack-react';
 import { ReactCompareSlider, ReactCompareSliderImage } from 'react-compare-slider';
 import { cn } from '../lib/utils';
-import { imageToBase64 } from '../services/vision';
+import { blobToDataUrl, canvasToBlob, prepareImage } from '../services/vision';
+import { clearTrace, loadTrace, saveTrace } from '../lib/saved-trace';
 import { GALLERY_EXAMPLES } from '../data/gallery';
 import { SANDPACK_DEPENDENCIES } from '../lib/preview/sandpack-dependencies';
 import { TraceLines } from './TraceLines';
@@ -103,13 +104,7 @@ const SAMPLE_DATA_URL =
 async function fetchImageAsDataUrl(url: string): Promise<string> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Could not load example image (${res.status})`);
-  const blob = await res.blob();
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
+  return await blobToDataUrl(await res.blob());
 }
 
 /**
@@ -243,7 +238,7 @@ function SandpackErrorWatcher({
 /** Accessibility check state: what the in-iframe axe runner reported (or didn't). */
 type A11yState =
   | { phase: 'pending' }
-  | { phase: 'unavailable' }
+  | { phase: 'unavailable'; reason?: string }
   | { phase: 'ready'; score: number; violations: A11yViolation[] };
 
 /**
@@ -295,7 +290,7 @@ function A11yScore({
             violations: parsed.violations,
           });
         } else {
-          setState({ phase: 'unavailable' });
+          setState({ phase: 'unavailable', reason: parsed.message });
         }
       }
     });
@@ -333,7 +328,9 @@ function A11yScore({
         data-testid="a11y-panel"
         role="status"
       >
-        Accessibility check unavailable.
+        {state.reason === 'nothing rendered'
+          ? 'No accessibility score: the component did not render.'
+          : 'Accessibility check unavailable.'}
       </div>
     );
   }
@@ -457,6 +454,16 @@ function useStudioTheme(): [boolean, () => void] {
   return [dark, toggle];
 }
 
+/** Reports hand edits made in the Sandpack editor, so every action uses the code on screen. */
+function EditedCodeSync({ onChange }: { onChange: (code: string) => void }) {
+  const { sandpack } = useSandpack();
+  const edited = sandpack.files['/App.tsx']?.code;
+  useEffect(() => {
+    if (typeof edited === 'string') onChange(edited);
+  }, [edited, onChange]);
+  return null;
+}
+
 /** Copy the generated code to the clipboard with a transient confirmation. */
 function CopyCodeButton({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -535,7 +542,7 @@ function DimensionLine({ label, className }: { label: string; className?: string
 /** The four narrated stages of a generation, in order. */
 const PLOTTER_STEPS = [
   { key: 'detecting', label: 'DETECTING', until: 0.15 },
-  { key: 'grounding', label: 'GROUNDING', until: 0.3 },
+  { key: 'grounding', label: 'MATCHING', until: 0.3 },
   { key: 'drafting', label: 'DRAFTING', until: 0.75 },
   { key: 'a11y', label: 'CHECKING A11Y', until: 1 },
 ] as const;
@@ -548,7 +555,7 @@ const PLOTTER_STEPS = [
  * track (a pen plotter laying ink); completed steps show a filled vermilion tick.
  * When the result arrives the parent unmounts this (status flips to 'ready').
  */
-function PlotterSequence() {
+function PlotterSequence({ onCancel }: { onCancel: () => void }) {
   const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
@@ -623,6 +630,13 @@ function PlotterSequence() {
           );
         })}
       </ol>
+      <button
+        type="button"
+        onClick={onCancel}
+        className="mt-6 rounded border-hair border-line-strong px-3 py-1.5 text-xs font-display font-semibold text-ink hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40"
+      >
+        Cancel
+      </button>
     </div>
   );
 }
@@ -812,9 +826,6 @@ function EmptyState({
   isDragging,
   error,
   fileInputRef,
-  onDragOver,
-  onDragLeave,
-  onDrop,
   onChooseFile,
   onTrySample,
   onFile,
@@ -823,9 +834,6 @@ function EmptyState({
   isDragging: boolean;
   error: string | null;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
-  onDragOver: (e: React.DragEvent) => void;
-  onDragLeave: () => void;
-  onDrop: (e: React.DragEvent) => void;
   onChooseFile: () => void;
   onTrySample: () => void;
   onFile: (file: File) => void;
@@ -833,6 +841,14 @@ function EmptyState({
 }) {
   return (
     <div className="pb-10">
+      {error && (
+        <p
+          className="mb-4 border-hair border-l-2 border-pen border-l-pen bg-warm-white px-4 py-3 text-sm font-medium text-pen-text"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
       {/* ── HERO ─────────────────────────────────────────────────────────
           Asymmetric two-column: editorial headline + capture instrument on the
           left, the live ambient trace demonstration on the right. */}
@@ -841,7 +857,7 @@ function EmptyState({
         <div className="flex flex-col gap-5 border-b-hair border-line-strong pb-6 md:flex-row md:items-end md:justify-between md:gap-10">
           <div>
             <span className="annotate text-ocean">studio · screenshot to component</span>
-            <h1 className="mt-3 font-display text-ink leading-[1.02] tracking-[-0.03em] text-[clamp(2.1rem,5vw,3.5rem)] font-semibold text-balance">
+            <h1 tabIndex={-1} className="mt-3 outline-none font-display text-ink leading-[1.02] tracking-[-0.03em] text-[clamp(2.1rem,5vw,3.5rem)] font-semibold text-balance">
               Trace any screenshot into live React.
             </h1>
           </div>
@@ -858,9 +874,6 @@ function EmptyState({
         {/* The capture plate: a precision instrument, the visual star of the
               left column. Reticle corners + a measurement annotation. */}
           <div
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-            onDrop={onDrop}
             onMouseMove={spotlightMove}
             className={cn(
               'spotlight reticle pad-margin draft-plate mt-8 border-hair px-6 py-7 md:px-7 transition-colors',
@@ -918,7 +931,7 @@ function EmptyState({
               </div>
             )}
             {/* Measurement annotation: reads like a schematic dimension on the plate. */}
-            <DimensionLine label="capture · ≤ 4 MB · PNG / JPG" className="mt-7" />
+            <DimensionLine label="png · jpg · webp · large images are scaled down" className="mt-7" />
             <input
               ref={fileInputRef}
               type="file"
@@ -926,14 +939,15 @@ function EmptyState({
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
+                // Clear it so picking the same file again still fires a change.
+                e.target.value = '';
                 if (file) onFile(file);
               }}
             />
-            {error && (
-              <p className="mt-4 text-sm font-medium text-[#B3361F]" role="alert">
-                {error}
-              </p>
-            )}
+            <p className="mt-4 text-xs text-muted">
+              Your screenshot is sent to Google Gemini to generate the component. Trace does not
+              keep a copy.
+            </p>
           </div>
       </div>
 
@@ -943,7 +957,7 @@ function EmptyState({
         <div className="mt-5 grid gap-px sm:grid-cols-3 sm:divide-x sm:divide-line-soft">
           {[
             ['01', 'Capture', 'Trace any interface screenshot. Paste, drop, or upload.'],
-            ['02', 'Detect', 'Each element is mapped to a catalog component, with a confidence reading and an honest grounding tag.'],
+            ['02', 'Detect', 'Each element is mapped to a catalog component, with a self-reported estimate of how sure the model is.'],
             ['03', 'Render', 'A real, editable React component renders live in a sandbox, scored for accessibility.'],
           ].map(([n, title, desc], i) => (
             <div key={n} className={cn('flex flex-col', i > 0 && 'sm:pl-6', 'pt-6 sm:pt-0')}>
@@ -1063,15 +1077,37 @@ function useThreeColumnLayout(): boolean {
   return wide;
 }
 
+/** Turn whatever `generate` caught into something worth showing. */
+function requestErrorMessage(err: unknown): string {
+  // fetch rejects with a TypeError when the network is down.
+  if (err instanceof TypeError) return 'Could not reach Trace. Check your connection and try again.';
+  if (err instanceof Error && err.message) return err.message;
+  return 'Something went wrong while tracing this screenshot. Please try again.';
+}
+
+/** Module-level for the same reason as `sandboxFiles`: a new object resets the sandbox. */
+const SANDPACK_SETUP = { dependencies: SANDPACK_DEPENDENCIES };
+
+/** The drawing ink. The prompt tells the model that red marks are instructions, so it must be red. */
+const ANNOTATION_INK = '#E8412C';
+
 export function ScreenshotStudio() {
-  const [status, setStatus] = useState<Status>('idle');
+  // Work from before a refresh, if this tab has any.
+  const [saved] = useState(() => loadTrace<GenResult>());
+  const [status, setStatus] = useState<Status>(saved ? 'ready' : 'idle');
   const [error, setError] = useState<string | null>(null);
   const isThreeColumn = useThreeColumnLayout();
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [result, setResult] = useState<GenResult | null>(null);
-  const [code, setCode] = useState<string>('');
+  const [imageUrl, setImageUrl] = useState<string | null>(saved?.imageUrl ?? null);
+  const [result, setResult] = useState<GenResult | null>(saved?.result ?? null);
+  // `code` is what the sandbox was started with. `currentCode` includes hand edits, and is
+  // what copy, refine, and both repairs must use.
+  const [code, setCode] = useState<string>(saved?.code ?? '');
+  const [currentCode, setCurrentCode] = useState<string>(saved?.code ?? '');
+  // Bumped for each new component so the sandbox restarts even when the code is identical.
+  const [generation, setGeneration] = useState(0);
+  const requestRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [isFixing, setIsFixing] = useState(false);
   // Feature 1 — refine-with-a-prompt: the current instruction text and how many
   // sequential refines have been applied to this result (drift guard).
   const [refineInstruction, setRefineInstruction] = useState('');
@@ -1102,38 +1138,52 @@ export function ScreenshotStudio() {
   const boxRefs = useRef<Map<string, HTMLElement | null>>(new Map());
   const rowRefs = useRef<Map<string, HTMLElement | null>>(new Map());
 
+  const hasResult = result !== null && code !== '';
+  const busy = status === 'loading';
+
+  const showComponent = useCallback((next: GenResult) => {
+    setResult(next);
+    setCode(next.jsx);
+    setCurrentCode(next.jsx);
+    setGeneration((n) => n + 1);
+    setStatus('ready');
+  }, []);
+
+  /** Drop the request in flight, if any. Its late response is then ignored. */
+  const abortRequest = useCallback(() => {
+    requestRef.current?.abort();
+    requestRef.current = null;
+  }, []);
+  useEffect(() => abortRequest, [abortRequest]);
+
+  /**
+   * Trace an image, or repair the current component. Resolves to whether it worked, so
+   * callers only clear the user's input on success. An existing result always stays on
+   * screen until a new one arrives. Starting a request cancels the one before it.
+   */
   const generate = useCallback(
     async (
-      dataUrl: string,
+      source: string | Blob,
       repair?: {
         previousJsx: string;
         errorMessage: string;
         repairReason?: 'compile' | 'a11y' | 'refine';
       },
-      // A fresh generation can opt into non-destructive failure handling: the prior
-      // result/image stay on screen through loading + on error (matching the repair
-      // path), and the destructive swap to the new image only commits on success.
-      // Used by re-trace-with-notes so a transient failure never wipes the rendered
-      // component AND the user's drawn annotations.
-      options?: { nonDestructive?: boolean; onSuccess?: () => void },
-    ) => {
-      // A repair runs on top of an existing result: keep the prior result/code on
-      // screen (non-destructive) so a transient failure never wipes the user's work.
-      const isRepair = Boolean(repair);
-      const nonDestructive = isRepair || Boolean(options?.nonDestructive);
+    ): Promise<boolean> => {
+      abortRequest();
+      const request = new AbortController();
+      requestRef.current = request;
       setStatus('loading');
       setError(null);
-      if (!nonDestructive) {
-        setResult(null);
-        setImageUrl(dataUrl);
-        // A fresh generation resets the refine chain + its drift counter.
-        setRefineCount(0);
-      }
       try {
+        const dataUrl = typeof source === 'string' ? source : await prepareImage(source);
+        if (request.signal.aborted) return false;
+        if (!hasResult) setImageUrl(dataUrl);
         const res = await fetch('/api/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ imageDataUrl: dataUrl, ...repair }),
+          signal: request.signal,
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({ error: '' }));
@@ -1141,32 +1191,30 @@ export function ScreenshotStudio() {
           throw new Error(friendlyError(res.status, typeof body?.error === 'string' ? body.error : ''));
         }
         const data: GenResult = await res.json();
+        if (request.signal.aborted) return false;
         // Cross-fade the loading plotter → result frames where supported.
         withViewTransition(() => {
-          // A non-destructive FRESH generation (re-trace) defers the destructive
-          // resets to here so they only land once the new result is in hand.
-          if (!isRepair && nonDestructive) {
+          if (!repair) {
             setImageUrl(dataUrl);
             setRefineCount(0);
           }
-          setResult(data);
-          setCode(data.jsx);
-          setStatus('ready');
+          showComponent(data);
         });
-        options?.onSuccess?.();
+        return true;
       } catch (err) {
-        // Friendly copy only. If a result already exists, keep it visible and show a
-        // dismissible banner instead of dumping the user back to the empty dropzone.
-        const message =
-          err instanceof Error && err.message
-            ? err.message
-            : 'Something went wrong while tracing this screenshot. Please try again.';
-        setError(message);
+        if (request.signal.aborted) return false;
+        setError(requestErrorMessage(err));
         setStatus('error');
+        return false;
       }
     },
-    [],
+    [abortRequest, hasResult, showComponent],
   );
+
+  const cancel = () => {
+    abortRequest();
+    setStatus(hasResult ? 'ready' : 'idle');
+  };
 
   /**
    * Load a pre-baked gallery example straight into the result view — no upload,
@@ -1174,88 +1222,56 @@ export function ScreenshotStudio() {
    * pipeline at author time (see scripts/build-gallery.mjs).
    */
   const loadExample = useCallback((example: (typeof GALLERY_EXAMPLES)[number]) => {
+    abortRequest();
     setError(null);
     // Show the thumbnail immediately for a snappy load.
     setImageUrl(example.thumbnail);
-    setResult({
-      detections: example.result.detections,
-      jsx: example.result.jsx,
-      componentsUsed: example.result.componentsUsed,
-      notes: example.result.notes,
-      repairs: example.result.repairs,
-    });
-    setCode(example.result.jsx);
+    showComponent(example.result);
     setRightView('preview');
-    setStatus('ready');
     setRefineCount(0);
     setRefineInstruction('');
     // Convert the example PNG to a base64 data URL so "Fix accessibility" and runtime
     // auto-fix can POST it to /api/generate (which rejects non-`data:` URLs). The cached
     // result is still shown instantly above; this just upgrades imageUrl in the background.
     void fetchImageAsDataUrl(example.thumbnail)
-      .then((dataUrl) => setImageUrl(dataUrl))
+      .then((dataUrl) => setImageUrl((cur) => (cur === example.thumbnail ? dataUrl : cur)))
       .catch(() => {
         // Leave the thumbnail path in place; repair will surface a friendly error if used.
       });
-  }, []);
+  }, [abortRequest, showComponent]);
 
   /** Runtime repair: re-POST the current image + broken jsx + the Sandpack error. */
-  const handleAutoFix = useCallback(
-    async (errorMessage: string) => {
-      if (!imageUrl || !code) return;
-      setIsFixing(true);
-      try {
-        await generate(imageUrl, { previousJsx: code, errorMessage });
-      } finally {
-        setIsFixing(false);
-      }
-    },
-    [imageUrl, code, generate],
-  );
+  const handleAutoFix = (errorMessage: string) => {
+    if (!imageUrl) return;
+    void generate(imageUrl, { previousJsx: currentCode, errorMessage });
+  };
 
   /** Accessibility repair: re-ask the model to fix the reported a11y violations. */
-  const handleFixA11y = useCallback(
-    async (violations: A11yViolation[]) => {
-      if (!imageUrl || !code || violations.length === 0) return;
-      setIsFixing(true);
-      try {
-        await generate(imageUrl, {
-          previousJsx: code,
-          errorMessage: formatA11yViolations(violations),
-          repairReason: 'a11y',
-        });
-      } finally {
-        setIsFixing(false);
-      }
-    },
-    [imageUrl, code, generate],
-  );
+  const handleFixA11y = (violations: A11yViolation[]) => {
+    if (!imageUrl || violations.length === 0) return;
+    void generate(imageUrl, {
+      previousJsx: currentCode,
+      errorMessage: formatA11yViolations(violations),
+      repairReason: 'a11y',
+    });
+  };
 
   /**
-   * Feature 1 — refine with a prompt: re-prompt the model to APPLY a user change
-   * request to the current component (repairReason 'refine'). Non-destructive: the
-   * prior result stays on screen on error (shared `generate` repair path). Bumps the
-   * drift counter so the UI can nudge "start fresh" after a long edit chain.
+   * Feature 1 — refine with a prompt: apply a user change request to the current
+   * component. The request text is only cleared, and the edit only counted, on success.
    */
-  const handleRefine = useCallback(
-    async (rawInstruction: string) => {
-      const instruction = rawInstruction.trim();
-      if (!imageUrl || !code || !instruction) return;
-      setIsFixing(true);
-      try {
-        await generate(imageUrl, {
-          previousJsx: code,
-          errorMessage: instruction,
-          repairReason: 'refine',
-        });
-        setRefineCount((n) => n + 1);
-        setRefineInstruction('');
-      } finally {
-        setIsFixing(false);
-      }
-    },
-    [imageUrl, code, generate],
-  );
+  const handleRefine = async () => {
+    const instruction = refineInstruction.trim();
+    if (!imageUrl || !instruction || busy) return;
+    const ok = await generate(imageUrl, {
+      previousJsx: currentCode,
+      errorMessage: instruction,
+      repairReason: 'refine',
+    });
+    if (!ok) return;
+    setRefineCount((n) => n + 1);
+    setRefineInstruction('');
+  };
 
   /**
    * Feature 2 — confidence-graded refine target: pre-fill the refine input with a
@@ -1263,9 +1279,7 @@ export function ScreenshotStudio() {
    * user confirms/edits before submitting (fuses detection + uncertainty + refine).
    */
   const requestRefineForDetection = useCallback((d: Detection) => {
-    setRefineInstruction(
-      `Improve the ${d.label}. It was a low-confidence ${d.grounding ?? 'guess'}.`,
-    );
+    setRefineInstruction(`Make the ${d.label} match the screenshot more closely.`);
     // Focus on the next frame so the textarea is mounted/visible first.
     requestAnimationFrame(() => {
       const el = refineInputRef.current;
@@ -1294,7 +1308,7 @@ export function ScreenshotStudio() {
     canvas.height = Math.round(rect.height);
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.strokeStyle = '#0A6B8C';
+      ctx.strokeStyle = ANNOTATION_INK;
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -1393,31 +1407,12 @@ export function ScreenshotStudio() {
     ctx.drawImage(img, 0, 0, out.width, out.height);
     // The stroke canvas is sized to the DISPLAYED image; rescale to natural pixels.
     ctx.drawImage(strokeCanvas, 0, 0, strokeCanvas.width, strokeCanvas.height, 0, 0, out.width, out.height);
-    const composited = out.toDataURL('image/png');
-    // Non-destructive: keep the prior result + the drawn annotations on screen while
-    // tracing and on failure (friendly error banner instead of the empty dropzone).
-    // Only on success do we leave annotate mode and clear the strokes.
-    await generate(composited, undefined, {
-      nonDestructive: true,
-      onSuccess: () => {
-        setAnnotating(false);
-        clearAnnotations();
-      },
-    });
+    // The drawing stays on screen until the new trace is in hand.
+    if (await generate(await canvasToBlob(out, 'image/png'))) {
+      setAnnotating(false);
+      clearAnnotations();
+    }
   }, [generate, clearAnnotations]);
-
-  const handleFile = useCallback(
-    async (file: File) => {
-      if (!file.type.startsWith('image/')) {
-        setError('Please provide an image file.');
-        setStatus('error');
-        return;
-      }
-      const dataUrl = await imageToBase64(file);
-      await generate(dataUrl);
-    },
-    [generate],
-  );
 
   /**
    * "Try a live sample": rasterize the bundled SVG sample to a PNG the API accepts,
@@ -1444,7 +1439,7 @@ export function ScreenshotStudio() {
         if (item.type.startsWith('image/')) {
           const file = item.getAsFile();
           if (file) {
-            void handleFile(file);
+            void generate(file);
             e.preventDefault();
           }
           break;
@@ -1453,21 +1448,46 @@ export function ScreenshotStudio() {
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [handleFile]);
+  }, [generate]);
 
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) void handleFile(file);
-  };
+  // A file dropped anywhere is traced. Without this the browser would open it and leave the page.
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'));
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setIsDragging(true);
+    };
+    const onDragLeave = (e: DragEvent) => {
+      // A null relatedTarget means the pointer left the window.
+      if (!e.relatedTarget) setIsDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setIsDragging(false);
+      const file = e.dataTransfer?.files[0];
+      if (file) void generate(file);
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [generate]);
 
   const reset = () => {
+    abortRequest();
+    clearTrace();
     setStatus('idle');
     setError(null);
     setImageUrl(null);
     setResult(null);
     setCode('');
+    setCurrentCode('');
     setSourceDims(null);
     setRefineInstruction('');
     setRefineCount(0);
@@ -1478,8 +1498,45 @@ export function ScreenshotStudio() {
   // Keep the workspace mounted whenever there is work to preserve: while loading,
   // when ready, or when an error occurred but we still have a generated result on
   // screen. Only an error with NO prior result falls back to the empty dropzone.
-  const hasResult = result !== null && code !== '';
-  const showWorkspace = status === 'loading' || status === 'ready' || (status === 'error' && hasResult);
+  const showWorkspace = busy || hasResult;
+
+  // Sandpack resets every file, hand edits included, whenever it is given a new `files`
+  // object. This must stay the same object until there is a new component.
+  const sandboxFiles = useMemo(
+    () => ({
+      '/App.tsx': { code },
+      // The a11y runner as a real preview file, imported by the entry below so it executes
+      // inside the rendered iframe.
+      '/a11y.ts': { code: A11Y_RUNNER_SOURCE, hidden: true },
+      // Overriding /index.tsx (Sandpack's react-ts entry) is what makes the runner execute.
+      // It also injects the Tailwind Play CDN <script>: `externalResources` would add it as a
+      // <link>, which leaves utility classes inert.
+      '/index.tsx': { code: A11Y_ENTRY_SOURCE, hidden: true },
+    }),
+    [code],
+  );
+
+  // Each view opens at its top with focus on its heading, not wherever the last one was scrolled.
+  const wasWorkspace = useRef(showWorkspace);
+  useEffect(() => {
+    if (wasWorkspace.current === showWorkspace) return;
+    wasWorkspace.current = showWorkspace;
+    scrollRef.current?.scrollTo?.({ top: 0 });
+    scrollRef.current?.querySelector('h1')?.focus({ preventScroll: true });
+  }, [showWorkspace]);
+
+  // Debounced because the image makes each write a few megabytes.
+  useEffect(() => {
+    if (!hasResult || !imageUrl) return;
+    const save = () => saveTrace({ imageUrl, result, code: currentCode });
+    const timer = window.setTimeout(save, 400);
+    // A refresh can come before the timer does.
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [hasResult, imageUrl, result, currentCode]);
 
   // Stable id per detection (index-keyed: detections never reorder within a result).
   const detectionId = (i: number) => `det-${i}`;
@@ -1496,16 +1553,17 @@ export function ScreenshotStudio() {
   const layoutKey = `${imageUrl ?? ''}:${tracedIds.length}:${rightView}:${dark}:${status}`;
 
   return (
-    <div className="h-full overflow-y-auto bg-parchment">
+    <div ref={scrollRef} className="h-full overflow-y-auto bg-parchment">
       <div className="max-w-[88rem] mx-auto px-5 py-6 md:px-8 md:py-8">
         {showWorkspace && (
           <header className="mb-7 flex items-end justify-between gap-4 border-b-hair border-line-strong pb-5">
             <div className="max-w-2xl">
               <span className="annotate text-ocean">studio</span>
-              <h1 className="font-display text-h1 text-ink mt-1.5">Trace a screenshot</h1>
+              <h1 tabIndex={-1} className="font-display text-h1 text-ink mt-1.5 outline-none">
+                Your component
+              </h1>
               <p className="text-small text-graphite mt-2 leading-relaxed">
-                Paste, drop, or upload a UI screenshot. Trace recreates it as a live, editable React
-                component grounded in the design-system catalog.
+                Edit the code, describe a change, or paste another screenshot to start a new trace.
               </p>
             </div>
             <button
@@ -1525,28 +1583,41 @@ export function ScreenshotStudio() {
             isDragging={isDragging}
             error={status === 'error' ? error : null}
             fileInputRef={fileInputRef}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={onDrop}
             onChooseFile={() => fileInputRef.current?.click()}
             onTrySample={() => void handleTrySample()}
-            onFile={(file) => void handleFile(file)}
+            onFile={(file) => void generate(file)}
             onLoadExample={loadExample}
           />
         )}
 
+        {busy && hasResult && (
+          <div
+            className="sticky top-3 z-30 mb-5 flex items-center justify-between gap-3 border-hair border-line-strong bg-warm-white px-4 py-3 shadow-md"
+            role="status"
+          >
+            <span className="flex items-center gap-2.5 text-sm text-ink">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-compass border-t-transparent" />
+              Working on it. This usually takes under a minute, and your current component stays here
+              until it is done.
+            </span>
+            <button
+              type="button"
+              onClick={cancel}
+              className="flex-shrink-0 rounded border-hair border-line-strong px-3 py-1.5 text-xs font-display font-semibold text-ink hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
         {showWorkspace && status === 'error' && error && (
           <div
-            className="mb-5 flex items-start justify-between gap-3 border-hair border-compass/40 border-l-2 border-l-compass bg-compass/[0.05] px-4 py-3"
+            className="sticky top-3 z-30 mb-5 flex items-start justify-between gap-3 border-hair border-l-2 border-pen border-l-pen bg-warm-white px-4 py-3 shadow-md"
             role="alert"
           >
             <div>
-              <span className="annotate text-compass">trace failed</span>
-              <p className="text-sm text-graphite mt-1">{error}</p>
-              <p className="text-xs text-muted mt-1">Your generated component is still here. Try again when ready.</p>
+              <p className="text-sm font-medium text-pen-text">{error}</p>
+              <p className="text-xs text-muted mt-1">Your component is unchanged.</p>
             </div>
             <button
               type="button"
@@ -1723,7 +1794,7 @@ export function ScreenshotStudio() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={isFixing || status === 'loading' || !hasStrokes}
+                      disabled={busy || !hasStrokes}
                       onClick={() => void handleRetraceWithNotes()}
                       className="px-3 py-1.5 rounded bg-compass text-white text-xs font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
@@ -1769,7 +1840,7 @@ export function ScreenshotStudio() {
               {status === 'loading' && !code && (
                 <div className="flex items-center justify-center min-h-[480px]">
                   <div className="w-full max-w-md">
-                    <PlotterSequence />
+                    <PlotterSequence onCancel={cancel} />
                   </div>
                 </div>
               )}
@@ -1778,25 +1849,13 @@ export function ScreenshotStudio() {
                   // Remount on every new generation/fix/refine. The in-iframe axe
                   // runner only executes when the entry mounts; a hot-update of
                   // /App.tsx would re-render the preview but never re-run the check,
-                  // leaving the score stuck. Keying on the code forces a fresh iframe
+                  // leaving the score stuck. Keying on the generation forces a fresh iframe
                   // so the accessibility score actually re-computes after a fix.
-                  key={code}
+                  key={generation}
                   template="react-ts"
                   theme={dark ? 'dark' : 'light'}
-                  files={{
-                    '/App.tsx': { code },
-                    // The a11y runner as a real preview file. Imported from the entry below
-                    // (a side-effect import) so it executes inside the rendered iframe.
-                    '/a11y.ts': { code: A11Y_RUNNER_SOURCE, hidden: true },
-                    // Custom entry: renders App AND imports the runner. Overriding /index.tsx
-                    // is what makes the runner execute (Sandpack's react-ts entry is /index.tsx).
-                    // Custom entry also injects the Tailwind Play CDN <script> into the
-                    // iframe <head> at runtime (see A11Y_ENTRY_SOURCE). The Play CDN is a
-                    // <script>, not a stylesheet, so `externalResources` (which injects bare
-                    // URLs as <link> tags) left utility classes inert — hence no Tailwind here.
-                    '/index.tsx': { code: A11Y_ENTRY_SOURCE, hidden: true },
-                  }}
-                  customSetup={{ dependencies: SANDPACK_DEPENDENCIES }}
+                  files={sandboxFiles}
+                  customSetup={SANDPACK_SETUP}
                 >
                   {/* Toolbar: view toggle + export actions */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b-hair border-line-default bg-warm-white px-4 py-2">
@@ -1823,7 +1882,7 @@ export function ScreenshotStudio() {
                       ))}
                     </div>
                     <div className="flex items-center gap-2">
-                      <CopyCodeButton code={code} />
+                      <CopyCodeButton code={currentCode} />
                       <UnstyledOpenInCodeSandboxButton className="px-3 py-1.5 rounded border-hair border-line-strong text-ink text-xs font-display font-semibold hover:bg-ink/5 focus:outline-none focus:ring-2 focus:ring-compass/40">
                         Open in CodeSandbox
                       </UnstyledOpenInCodeSandboxButton>
@@ -1860,8 +1919,9 @@ export function ScreenshotStudio() {
                       </div>
                     </SandpackLayout>
                   )}
-                  <A11yScore jsx={code} onFix={handleFixA11y} isFixing={isFixing} />
-                  <SandpackErrorWatcher onFix={handleAutoFix} isFixing={isFixing} />
+                  <EditedCodeSync onChange={setCurrentCode} />
+                  <A11yScore jsx={code} onFix={handleFixA11y} isFixing={busy} />
+                  <SandpackErrorWatcher onFix={handleAutoFix} isFixing={busy} />
                 </SandpackProvider>
               )}
               </div>
@@ -1975,7 +2035,7 @@ export function ScreenshotStudio() {
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={isFixing}
+                                  disabled={busy}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     requestRefineForDetection(d);
@@ -1996,7 +2056,6 @@ export function ScreenshotStudio() {
 
                     {/* Feature 1 — refine with a prompt. Describe a change; Trace
                         re-prompts the model to apply it, non-destructively. */}
-                    {status !== 'loading' && (
                       <div className="px-4 py-3.5 border-t-hair border-line-default flex flex-col gap-2">
                         <div className="flex items-center justify-between">
                           <span className="annotate text-ocean">refine</span>
@@ -2014,21 +2073,23 @@ export function ScreenshotStudio() {
                             // Cmd/Ctrl+Enter submits; plain Enter keeps a newline.
                             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                               e.preventDefault();
-                              if (!isFixing) void handleRefine(refineInstruction);
+                              void handleRefine();
                             }
                           }}
                           rows={2}
-                          disabled={isFixing}
+                          maxLength={4000}
+                          aria-label="Describe a change"
+                          disabled={busy}
                           placeholder="Describe a change, e.g. make the primary button green and stack the form on mobile"
                           className="w-full resize-y rounded border-hair border-line-strong bg-warm-white px-2.5 py-2 text-xs text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-60"
                         />
                         <button
                           type="button"
-                          disabled={isFixing || !refineInstruction.trim()}
-                          onClick={() => void handleRefine(refineInstruction)}
+                          disabled={busy || !refineInstruction.trim()}
+                          onClick={() => void handleRefine()}
                           className="self-start px-3 py-1.5 rounded bg-compass text-white text-xs font-display font-semibold hover:bg-compass-dark focus:outline-none focus:ring-2 focus:ring-compass/40 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          {isFixing ? 'Refining…' : 'Refine'}
+                          {busy ? 'Refining…' : 'Refine'}
                         </button>
                         {refineCount >= 5 && (
                           <p className="text-xs text-graphite leading-relaxed">
@@ -2043,7 +2104,6 @@ export function ScreenshotStudio() {
                           </p>
                         )}
                       </div>
-                    )}
 
                     {result.componentsUsed.length > 0 && (
                       <div className="px-4 py-3 border-t-hair border-line-default">
