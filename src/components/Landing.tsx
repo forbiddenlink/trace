@@ -113,7 +113,8 @@ export function Landing({
         <p className="mt-3 max-w-[60ch] leading-relaxed text-graphite">
           These are real saved results, including the weak ones. Trace counts an element as a match
           only when its place, size and look agree with the screenshot. Open one to see each
-          difference and fix it.
+          difference and fix it. Measured on a Mac: other systems draw text in different fonts, so
+          you may see fewer matches.
         </p>
         <ul className="mt-8 grid gap-x-6 gap-y-10 sm:grid-cols-2 xl:grid-cols-4">
           {EXAMPLES.map((example) => (

@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { generateObject } = vi.hoisted(() => ({ generateObject: vi.fn() }));
-vi.mock('ai', () => ({ generateObject }));
+const { generateText } = vi.hoisted(() => ({ generateText: vi.fn() }));
+vi.mock('ai', () => ({ generateText, Output: { object: (o: unknown) => o } }));
 vi.mock('@ai-sdk/google', () => ({ google: (id: string) => id }));
+
+const sentry = vi.hoisted(() => ({
+  init: vi.fn(),
+  captureException: vi.fn(),
+  flush: vi.fn().mockResolvedValue(true),
+}));
+vi.mock('@sentry/node', () => sentry);
 
 import handler from '../../api/generate';
 
@@ -39,9 +46,12 @@ describe('POST /api/generate', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    generateObject.mockReset();
-    generateObject.mockResolvedValue({
-      object: { detections: [], jsx, componentsUsed: [], notes: '' },
+    vi.stubEnv('VITE_SENTRY_DSN', 'https://key@example.com/1');
+    sentry.captureException.mockClear();
+    sentry.flush.mockClear();
+    generateText.mockReset();
+    generateText.mockResolvedValue({
+      output: { detections: [], jsx, componentsUsed: [], notes: '' },
     });
   });
   afterEach(() => {
@@ -56,6 +66,15 @@ describe('POST /api/generate', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  it('says new traces are paused when the AI credit has run out', async () => {
+    generateText.mockRejectedValue(new Error('Your prepayment credits are depleted. See secret'));
+    const res = await post({ imageDataUrl: image });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      error: 'Trace cannot make new components right now. The saved examples still work.',
+    });
+  });
+
   it('refuses oversized code before calling the model', async () => {
     const res = await post({
       imageDataUrl: image,
@@ -64,7 +83,7 @@ describe('POST /api/generate', () => {
       repairReason: 'refine',
     });
     expect(res.status).toBe(413);
-    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('refuses an oversized refine request before calling the model', async () => {
@@ -75,7 +94,7 @@ describe('POST /api/generate', () => {
       repairReason: 'refine',
     });
     expect(res.status).toBe(413);
-    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('trims long compiler output instead of refusing the repair', async () => {
@@ -85,7 +104,7 @@ describe('POST /api/generate', () => {
       errorMessage: `${'e'.repeat(4_000)}TAIL`,
     });
     expect(res.status).toBe(200);
-    const prompt = generateObject.mock.calls[0][0].messages[0].content[0].text as string;
+    const prompt = generateText.mock.calls[0][0].messages[0].content[0].text as string;
     expect(prompt).toContain('eeee');
     expect(prompt).not.toContain('TAIL');
   });
@@ -93,13 +112,30 @@ describe('POST /api/generate', () => {
   it('rejects an unsupported image type', async () => {
     const res = await post({ imageDataUrl: `data:image/svg+xml;base64,${btoa('<svg/>')}` });
     expect(res.status).toBe(400);
-    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('hides provider errors', async () => {
-    generateObject.mockRejectedValue(new Error('secret project abc'));
+    generateText.mockRejectedValue(new Error('secret project abc'));
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('abc');
+  });
+
+  it('reports a failed generation without the provider message', async () => {
+    generateText.mockRejectedValue(
+      Object.assign(new Error('secret project abc'), { name: 'AI_APICallError', statusCode: 429 }),
+    );
+    await post({ imageDataUrl: image });
+    expect(sentry.captureException).toHaveBeenCalledOnce();
+    const reported = sentry.captureException.mock.calls[0][0] as Error;
+    expect(reported.message).toBe('Generation failed: AI_APICallError 429');
+    expect(`${reported.stack}${String(reported.cause)}`).not.toContain('abc');
+    expect(sentry.flush).toHaveBeenCalledOnce();
+  });
+
+  it('does not report a bad upload', async () => {
+    await post({ imageDataUrl: `data:image/svg+xml;base64,${btoa('<svg/>')}` });
+    expect(sentry.captureException).not.toHaveBeenCalled();
   });
 });

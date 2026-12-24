@@ -70,7 +70,7 @@ export async function isRateLimitedDurable(ip: string): Promise<boolean> {
  * into `_lib` crashes production at import with ERR_MODULE_NOT_FOUND. Everything the
  * function needs therefore lives here (or in node_modules, which Vercel bundles correctly).
  *
- * Uses the Vercel AI SDK (`generateObject`) with Google Gemini to:
+ * Uses the Vercel AI SDK (`generateText` with a typed output) with Google Gemini to:
  *  1. Detect UI elements in a screenshot and map each to the closest catalog component.
  *  2. Generate ONE self-contained TypeScript React file that recreates the screenshot.
  *
@@ -81,7 +81,8 @@ export async function isRateLimitedDurable(ip: string): Promise<boolean> {
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { google } from '@ai-sdk/google';
-import { generateObject } from 'ai';
+import * as Sentry from '@sentry/node';
+import { generateText, Output } from 'ai';
 import { z } from 'zod';
 
 /** A single catalog component entry (shape of components_index_enhanced.json). */
@@ -402,7 +403,7 @@ const MAX_PREVIOUS_JSX_CHARS = 80_000;
 const MAX_ERROR_MESSAGE_CHARS = 4_000;
 
 /**
- * Cap on model output tokens per generateObject call, to bound cost. Gemini 2.5
+ * Cap on model output tokens per model call, to bound cost. Gemini 2.5
  * spends "thoughts" tokens against this budget before emitting the structured
  * object, so the cap must cover reasoning + the (sizeable) jsx field + the
  * per-detection boxes, or the JSON is truncated mid-string.
@@ -483,9 +484,9 @@ export async function generateFromScreenshot(
 
   /** One generation call. `repairPrompt` is used for repair passes; otherwise the base PROMPT. */
   async function runGeneration(repairPrompt?: string): Promise<z.infer<typeof genSchema>> {
-    const { object } = await generateObject({
+    const { output } = await generateText({
       model: google(modelId),
-      schema: genSchema,
+      output: Output.object({ schema: genSchema }),
       temperature: 0.2,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // Bound Gemini 2.5 thinking so reasoning cannot eat the whole output
@@ -499,12 +500,12 @@ export async function generateFromScreenshot(
           content: [
             { type: 'text', text: repairPrompt ?? PROMPT },
             // Pass raw bytes + mediaType so the SDK does not try to fetch the data: URL.
-            { type: 'image', image, mediaType },
+            { type: 'file', data: image, mediaType },
           ],
         },
       ],
     });
-    return object;
+    return output;
   }
 
   // Seed: if the client sent a targeted-repair context, start from a repair pass;
@@ -584,6 +585,28 @@ function isRateLimited(ip: string): boolean {
   }
   return false;
 }
+
+/**
+ * Report a failed generation to Sentry, if it is configured. Sends only the error's type and
+ * status: the provider's message and request can hold the prompt, the image or a key.
+ */
+async function reportFailure(error: unknown): Promise<void> {
+  const dsn = process.env.VITE_SENTRY_DSN;
+  if (!dsn) return;
+  // The default integrations would attach the request, so leave them out.
+  if (!sentryReady) {
+    Sentry.init({ dsn, defaultIntegrations: false, environment: process.env.VERCEL_ENV });
+    sentryReady = true;
+  }
+  const name = error instanceof Error ? error.name : 'Error';
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  Sentry.captureException(
+    new Error(`Generation failed: ${name}${typeof status === 'number' ? ` ${status}` : ''}`),
+  );
+  // The function can be frozen as soon as it responds.
+  await Sentry.flush(2000);
+}
+let sentryReady = false;
 
 /**
  * POST /api/generate
@@ -668,6 +691,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: detail });
     }
     console.error('[api/generate] generation failed:', detail);
+    await reportFailure(error);
+    // Retrying cannot help here, so do not suggest it.
+    if (/credits are depleted/i.test(detail)) {
+      return res.status(503).json({
+        error: 'Trace cannot make new components right now. The saved examples still work.',
+      });
+    }
     return res.status(500).json({ error: 'Generation failed. Please try again.' });
   }
 }
