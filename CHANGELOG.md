@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.2.0](https://github.com/forbiddenlink/trace/compare/v1.1.13...v1.2.0) (2026-12-24)
+
+
+### Features
+
+* add a content security policy ([13d0731](https://github.com/forbiddenlink/trace/commit/13d073101d549d16afa3e2b02021477c131f2e13))
+* add eight varied example screens and keep failed generations ([950b074](https://github.com/forbiddenlink/trace/commit/950b074cba32b299fbbb5c12e6cfd10cf704f419))
+* measure and show how closely the result matches the screenshot ([fe86d28](https://github.com/forbiddenlink/trace/commit/fe86d280c06a097a211bc76ea41536c57dc60fba))
+* measure how closely a component matches its screenshot ([713fae4](https://github.com/forbiddenlink/trace/commit/713fae46464784ce7704e97068dcb8933578d3bb))
+* open on the drop area and a real, measured result ([09e8b32](https://github.com/forbiddenlink/trace/commit/09e8b32a9eb972fbcf4a57710310a5b73903819f))
+* open on the drop area and a real, measured result ([248be25](https://github.com/forbiddenlink/trace/commit/248be25480bba25659dfdb49aab2b0a33f0b9638))
+* report failed generations to Sentry ([e0ff636](https://github.com/forbiddenlink/trace/commit/e0ff636c82d21c9973ce9090f62082e90771866a))
+* show the measured match beside the screenshot ([a9f9b31](https://github.com/forbiddenlink/trace/commit/a9f9b31873bc209c77fc34a64f3c882450d82299))
+* varied example screens, honest failures and browser tests in CI ([c1a8d17](https://github.com/forbiddenlink/trace/commit/c1a8d17ebd947d19de93b926f675f287d64c6646))
+
+
+### Bug Fixes
+
+* **api:** stop one visitor or one oversized request from draining the budget ([b32e05d](https://github.com/forbiddenlink/trace/commit/b32e05d4f10423074c81052e7bae3030ff4fff90))
+* check what the preview posts back before measuring it ([710fd77](https://github.com/forbiddenlink/trace/commit/710fd77656be8c71c2c710fd49ec39e71316b9aa))
+* explain why match counts differ between systems and enlarge the CodeSandbox link ([53ca9de](https://github.com/forbiddenlink/trace/commit/53ca9de92d2d335492b4884a9b7739b4053b3cf6))
+* keep the number of judged elements the same on every machine ([1d4a71c](https://github.com/forbiddenlink/trace/commit/1d4a71cc76bf5bdd0eef6bf09511d6ee2374bcc4))
+* place parts that look different by their pixels ([9ac4958](https://github.com/forbiddenlink/trace/commit/9ac4958b1f7ef11c590a28cb9e4cc644f3a853ac))
+* report crashes the error screen catches ([b5a79b3](https://github.com/forbiddenlink/trace/commit/b5a79b3bd2525a0d99b880330d554b11e7bb66ff))
+* say new traces are paused when the AI credit has run out ([86ffe1a](https://github.com/forbiddenlink/trace/commit/86ffe1a484d4c6147b2e823cf8d7aaffb9c99705))
+* stop losing work and overstating results ([898a818](https://github.com/forbiddenlink/trace/commit/898a8180ef5b63b5c0bd5f9c1b5f28eb1589dca2))
+* **studio:** stop losing work and scoring broken components ([2ea3551](https://github.com/forbiddenlink/trace/commit/2ea355196e957f30d8a878f108f0c6d6554f342c))
+* tell visitors when new components are paused ([908212c](https://github.com/forbiddenlink/trace/commit/908212c16a36cce6203967bd876a5e18493a5154))
+* tell visitors when new components are paused ([00d10ed](https://github.com/forbiddenlink/trace/commit/00d10edf975f28f74751d0aeaad87bb951ceb147))
+
+
+### Performance Improvements
+
+* show the first screen without waiting for the sandbox ([18a421c](https://github.com/forbiddenlink/trace/commit/18a421cd13843a45e1a8d6b4ea62d38ad586f7c9))
+* show the first screen without waiting for the sandbox ([e1b9f7a](https://github.com/forbiddenlink/trace/commit/e1b9f7a0efa6047aece00f3d259144617036aaa9))
+
 ## [1.1.13](https://github.com/forbiddenlink/trace/compare/v1.1.12...v1.1.13) (2026-12-22)
 
 
