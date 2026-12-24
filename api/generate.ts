@@ -70,7 +70,7 @@ export async function isRateLimitedDurable(ip: string): Promise<boolean> {
  * into `_lib` crashes production at import with ERR_MODULE_NOT_FOUND. Everything the
  * function needs therefore lives here (or in node_modules, which Vercel bundles correctly).
  *
- * Uses the Vercel AI SDK (`generateObject`) with Google Gemini to:
+ * Uses the Vercel AI SDK (`generateText` with a typed output) with Google Gemini to:
  *  1. Detect UI elements in a screenshot and map each to the closest catalog component.
  *  2. Generate ONE self-contained TypeScript React file that recreates the screenshot.
  *
@@ -81,7 +81,7 @@ export async function isRateLimitedDurable(ip: string): Promise<boolean> {
  */
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { google } from '@ai-sdk/google';
-import { generateObject } from 'ai';
+import { generateText, Output } from 'ai';
 import { z } from 'zod';
 
 /** A single catalog component entry (shape of components_index_enhanced.json). */
@@ -402,7 +402,7 @@ const MAX_PREVIOUS_JSX_CHARS = 80_000;
 const MAX_ERROR_MESSAGE_CHARS = 4_000;
 
 /**
- * Cap on model output tokens per generateObject call, to bound cost. Gemini 2.5
+ * Cap on model output tokens per model call, to bound cost. Gemini 2.5
  * spends "thoughts" tokens against this budget before emitting the structured
  * object, so the cap must cover reasoning + the (sizeable) jsx field + the
  * per-detection boxes, or the JSON is truncated mid-string.
@@ -483,9 +483,9 @@ export async function generateFromScreenshot(
 
   /** One generation call. `repairPrompt` is used for repair passes; otherwise the base PROMPT. */
   async function runGeneration(repairPrompt?: string): Promise<z.infer<typeof genSchema>> {
-    const { object } = await generateObject({
+    const { output } = await generateText({
       model: google(modelId),
-      schema: genSchema,
+      output: Output.object({ schema: genSchema }),
       temperature: 0.2,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // Bound Gemini 2.5 thinking so reasoning cannot eat the whole output
@@ -499,12 +499,12 @@ export async function generateFromScreenshot(
           content: [
             { type: 'text', text: repairPrompt ?? PROMPT },
             // Pass raw bytes + mediaType so the SDK does not try to fetch the data: URL.
-            { type: 'image', image, mediaType },
+            { type: 'file', data: image, mediaType },
           ],
         },
       ],
     });
-    return object;
+    return output;
   }
 
   // Seed: if the client sent a targeted-repair context, start from a repair pass;

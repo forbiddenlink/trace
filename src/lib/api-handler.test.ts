@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { generateObject } = vi.hoisted(() => ({ generateObject: vi.fn() }));
-vi.mock('ai', () => ({ generateObject }));
+const { generateText } = vi.hoisted(() => ({ generateText: vi.fn() }));
+vi.mock('ai', () => ({ generateText, Output: { object: (o: unknown) => o } }));
 vi.mock('@ai-sdk/google', () => ({ google: (id: string) => id }));
 
 import handler from '../../api/generate';
@@ -39,9 +39,9 @@ describe('POST /api/generate', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    generateObject.mockReset();
-    generateObject.mockResolvedValue({
-      object: { detections: [], jsx, componentsUsed: [], notes: '' },
+    generateText.mockReset();
+    generateText.mockResolvedValue({
+      output: { detections: [], jsx, componentsUsed: [], notes: '' },
     });
   });
   afterEach(() => {
@@ -57,7 +57,7 @@ describe('POST /api/generate', () => {
   });
 
   it('says new traces are paused when the AI credit has run out', async () => {
-    generateObject.mockRejectedValue(new Error('Your prepayment credits are depleted. See secret'));
+    generateText.mockRejectedValue(new Error('Your prepayment credits are depleted. See secret'));
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(503);
     expect(res.body).toEqual({
@@ -73,7 +73,7 @@ describe('POST /api/generate', () => {
       repairReason: 'refine',
     });
     expect(res.status).toBe(413);
-    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('refuses an oversized refine request before calling the model', async () => {
@@ -84,7 +84,7 @@ describe('POST /api/generate', () => {
       repairReason: 'refine',
     });
     expect(res.status).toBe(413);
-    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('trims long compiler output instead of refusing the repair', async () => {
@@ -94,7 +94,7 @@ describe('POST /api/generate', () => {
       errorMessage: `${'e'.repeat(4_000)}TAIL`,
     });
     expect(res.status).toBe(200);
-    const prompt = generateObject.mock.calls[0][0].messages[0].content[0].text as string;
+    const prompt = generateText.mock.calls[0][0].messages[0].content[0].text as string;
     expect(prompt).toContain('eeee');
     expect(prompt).not.toContain('TAIL');
   });
@@ -102,11 +102,11 @@ describe('POST /api/generate', () => {
   it('rejects an unsupported image type', async () => {
     const res = await post({ imageDataUrl: `data:image/svg+xml;base64,${btoa('<svg/>')}` });
     expect(res.status).toBe(400);
-    expect(generateObject).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('hides provider errors', async () => {
-    generateObject.mockRejectedValue(new Error('secret project abc'));
+    generateText.mockRejectedValue(new Error('secret project abc'));
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('abc');
