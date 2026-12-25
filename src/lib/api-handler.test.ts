@@ -12,12 +12,13 @@ const sentry = vi.hoisted(() => ({
 vi.mock('@sentry/node', () => sentry);
 
 import handler from '../../api/generate';
+import { friendlyError } from '../components/ScreenshotStudio.logic';
 
 const image = `data:image/png;base64,${btoa('png')}`;
 const jsx = 'export default function App() { return <p>hi</p>; }';
 let ip = 0;
 
-async function post(body: unknown, method = 'POST') {
+async function post(body: unknown, method = 'POST', extraHeaders: Record<string, string> = {}) {
   const headers: Record<string, string> = {};
   const out = { status: 0, body: undefined as unknown, headers };
   const res = {
@@ -35,7 +36,7 @@ async function post(body: unknown, method = 'POST') {
     end: () => res,
   };
   ip += 1;
-  const req = { method, headers: { 'x-forwarded-for': `10.0.0.${ip}` }, body };
+  const req = { method, headers: { 'x-forwarded-for': `10.0.0.${ip}`, ...extraHeaders }, body };
   await handler(req as never, res as never);
   return out;
 }
@@ -73,6 +74,30 @@ describe('POST /api/generate', () => {
     expect(res.body).toEqual({
       error: 'Trace cannot make new components right now. The saved examples still work.',
     });
+  });
+
+  it('says new traces are paused when the free tier limit is reached', async () => {
+    generateText.mockRejectedValue(
+      new Error('Failed after 3 attempts. Last error: You exceeded your current quota, see secret'),
+    );
+    const res = await post({ imageDataUrl: image });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({
+      error: 'Trace cannot make new components right now. The saved examples still work.',
+    });
+  });
+
+  it.each(['DE', 'NO', 'CH', 'GB'])('sends nothing to Google for a visitor in %s', async (country) => {
+    const res = await post({ imageDataUrl: image }, 'POST', { 'x-vercel-ip-country': country });
+    expect(res.status).toBe(451);
+    const { error } = res.body as { error: string };
+    expect(friendlyError(res.status, error)).toBe(error);
+    expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it('still makes components for a visitor in the US', async () => {
+    const res = await post({ imageDataUrl: image }, 'POST', { 'x-vercel-ip-country': 'US' });
+    expect(res.status).toBe(200);
   });
 
   it('refuses oversized code before calling the model', async () => {
