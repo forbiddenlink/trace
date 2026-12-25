@@ -423,6 +423,16 @@ const MAX_OUTPUT_TOKENS = 16000;
  */
 const THINKING_BUDGET = 2048;
 
+/** Tried in order. The free tier covers both, and Google limits and overloads each one separately. */
+const DEFAULT_MODELS = ['gemini-3.6-flash', 'gemini-4-hydrogen'];
+
+/** Gemini 4 takes a thinking level instead of a token budget. */
+function thinkingConfigFor(modelId: string) {
+  return modelId.startsWith('gemini-4')
+    ? { thinkingLevel: 'low' as const }
+    : { thinkingBudget: THINKING_BUDGET };
+}
+
 /** Approximate decoded byte length of a base64 string without allocating a Buffer. */
 function approxBase64Bytes(base64: string): number {
   // 4 base64 chars encode 3 bytes; subtract padding.
@@ -478,21 +488,43 @@ export async function generateFromScreenshot(
     throw new Error('That image is too large. Please try a smaller one.');
   }
 
-  const modelId = process.env.GEMINI_MODEL ?? 'gemini-3.6-flash';
+  const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : [...DEFAULT_MODELS];
   const image = Uint8Array.from(Buffer.from(parsed.data, 'base64'));
   const mediaType = parsed.mimeType;
 
-  /** One generation call. `repairPrompt` is used for repair passes; otherwise the base PROMPT. */
+  /**
+   * One generation. A busy model is dropped for the rest of this request, so repair passes
+   * go straight to the one that answered.
+   */
   async function runGeneration(repairPrompt?: string): Promise<z.infer<typeof genSchema>> {
+    while (models.length > 1) {
+      try {
+        return await callModel(models[0], 0, repairPrompt);
+      } catch (error) {
+        if (!isBusy(error)) throw error;
+        console.warn(`[api/generate] ${models[0]} is busy, trying ${models[1]}`);
+        models.shift();
+      }
+    }
+    return callModel(models[0], 2, repairPrompt);
+  }
+
+  /** One model call. `repairPrompt` is used for repair passes; otherwise the base PROMPT. */
+  async function callModel(
+    modelId: string,
+    maxRetries: number,
+    repairPrompt?: string,
+  ): Promise<z.infer<typeof genSchema>> {
     const { output } = await generateText({
       model: google(modelId),
+      maxRetries,
       output: Output.object({ schema: genSchema }),
       temperature: 0.2,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // Bound Gemini 2.5 thinking so reasoning cannot eat the whole output
       // budget and truncate the JSON (finishReason: 'length').
       providerOptions: {
-        google: { thinkingConfig: { thinkingBudget: THINKING_BUDGET } },
+        google: { thinkingConfig: thinkingConfigFor(modelId) },
       },
       messages: [
         {
@@ -598,10 +630,14 @@ const PAID_TIER_ONLY_COUNTRIES = new Set(
   ).split(' '),
 );
 
-/** Google answers 429 over its limits. The SDK retries, then wraps the last answer in `lastError`. */
-function isOverQuota(error: unknown): boolean {
+/**
+ * Google answers 429 over its limits and 503 when a model is overloaded. When the SDK retries,
+ * it wraps the last answer in `lastError`.
+ */
+function isBusy(error: unknown): boolean {
   const e = error as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null;
-  return e?.statusCode === 429 || e?.lastError?.statusCode === 429;
+  const status = e?.statusCode ?? e?.lastError?.statusCode;
+  return status === 429 || status === 503;
 }
 
 /**
@@ -717,8 +753,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     console.error('[api/generate] generation failed:', detail);
     await reportFailure(error);
-    // Out of credit, or over the free tier's request limit.
-    if (/credits are depleted/i.test(detail) || isOverQuota(error)) {
+    // Out of credit, over the free tier's request limit, or every model is overloaded.
+    if (/credits are depleted/i.test(detail) || isBusy(error)) {
       return res.status(503).json({
         error: 'Trace cannot make new components right now. The saved examples still work.',
       });
