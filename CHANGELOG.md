@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/forbiddenlink/trace/compare/v1.2.0...v1.3.0) (2026-12-25)
+
+
+### Features
+
+* run on the free Gemini tier ([#168](https://github.com/forbiddenlink/trace/issues/168)) ([badc02d](https://github.com/forbiddenlink/trace/commit/badc02df578b0594196a468bbdea7d3ff6a8676b))
+
 ## [1.2.0](https://github.com/forbiddenlink/trace/compare/v1.1.13...v1.2.0) (2026-12-24)
 
 
