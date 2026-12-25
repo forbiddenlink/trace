@@ -48,7 +48,7 @@ Sandpack live render  (editable React + TS, Tailwind via CDN)
 |-------|------------|
 | Framework | Vite, React 19, TypeScript (strict) |
 | Styling | Tailwind CSS (precision-drafting theme: vellum, graphite, vermilion) |
-| AI | `@ai-sdk/google` + `ai` v7, model `gemini-3.6-flash`, then `gemini-4-hydrogen` when it is busy |
+| AI | `@ai-sdk/google` + `ai` v7, model `gemini-3.6-flash`, then `gemini-3.5-flash-lite` and `gemini-4-hydrogen` when it is busy or slow |
 | Sandbox | `@codesandbox/sandpack-react` (Tailwind via CDN) |
 | Accessibility | `axe-core` (loaded from CDN) |
 | Validation | `zod` |
@@ -82,7 +82,7 @@ Open http://localhost:5173.
 
 All optional; the names below are read in `api/generate.ts`, `src/sentry.ts`, and the app:
 
-- `GEMINI_MODEL`: use only this model (default `gemini-3.6-flash`, then `gemini-4-hydrogen` when it is busy)
+- `GEMINI_MODEL`: use only this model (default `gemini-3.6-flash`, then `gemini-3.5-flash-lite` and `gemini-4-hydrogen` when it is busy or slow)
 - `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `IP_HOURLY_RATE_LIMIT_MAX`, `GLOBAL_RATE_LIMIT_MAX`: request limits per visitor per minute (10), per visitor per hour (40), and for everyone per hour (300)
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`: make the rate limits durable across serverless instances
 - `TRACE_DISABLED`: kill switch for generation

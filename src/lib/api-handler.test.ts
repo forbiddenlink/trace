@@ -94,19 +94,23 @@ describe('POST /api/generate', () => {
     });
   });
 
-  it('uses the second model when the first is overloaded, and keeps it for repairs', async () => {
+  it('skips models that are overloaded or too slow, and keeps the one that works for repairs', async () => {
     const overloaded = Object.assign(new Error('high demand'), { statusCode: 503 });
     const broken = { output: { detections: [], jsx: 'function (', componentsUsed: [], notes: '' } };
-    generateText.mockRejectedValueOnce(overloaded).mockResolvedValueOnce(broken);
+    generateText
+      .mockRejectedValueOnce(overloaded)
+      .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+      .mockResolvedValueOnce(broken);
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ jsx, repairs: 1 });
     expect(generateText.mock.calls.map(([call]) => call.model)).toEqual([
       'gemini-3.6-flash',
+      'gemini-3.5-flash-lite',
       'gemini-4-hydrogen',
       'gemini-4-hydrogen',
     ]);
-    expect(generateText.mock.calls[1][0].providerOptions.google.thinkingConfig).toEqual({
+    expect(generateText.mock.calls[2][0].providerOptions.google.thinkingConfig).toEqual({
       thinkingLevel: 'low',
     });
   });
@@ -115,10 +119,10 @@ describe('POST /api/generate', () => {
     generateText.mockRejectedValue(Object.assign(new Error('high demand'), { statusCode: 503 }));
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(503);
-    expect(generateText).toHaveBeenCalledTimes(2);
+    expect(generateText).toHaveBeenCalledTimes(3);
   });
 
-  it('does not try the second model for other failures', async () => {
+  it('does not try another model for other failures', async () => {
     generateText.mockRejectedValue(Object.assign(new Error('bad request'), { statusCode: 400 }));
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(500);
