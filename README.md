@@ -68,6 +68,8 @@ Set your Gemini key in `.env`:
 GOOGLE_GENERATIVE_AI_API_KEY=your-key-here
 ```
 
+The live site uses a free-tier key. On that tier Google may use what people upload to improve its products, and its [terms](https://ai.google.dev/gemini-api/terms) do not allow serving visitors in the EEA, Switzerland or the UK, so `api/generate.ts` refuses new components there.
+
 This is the only required key. The component catalog is part of the prompt, so there is no search service to configure.
 
 ```bash

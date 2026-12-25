@@ -97,8 +97,9 @@ export function Landing({
               }}
             />
             <p className="mt-6 max-w-[52ch] text-sm text-muted">
-              Your screenshot is sent to Google Gemini to generate the component. Trace does not
-              keep a copy.
+              Your screenshot is sent to Google Gemini to generate the component. Google may use it
+              to improve its products, and people there may see it, so leave out anything private.
+              Trace does not keep a copy.
             </p>
           </div>
         </div>

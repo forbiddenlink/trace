@@ -587,6 +587,24 @@ function isRateLimited(ip: string): boolean {
 }
 
 /**
+ * Countries where Google allows only the paid Gemini tier for a public app: the EEA (with the
+ * EU's outermost regions, which have their own codes), Switzerland and the UK. Trace runs on the
+ * free tier. https://ai.google.dev/gemini-api/terms
+ */
+const PAID_TIER_ONLY_COUNTRIES = new Set(
+  (
+    'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE ' +
+    'IS LI NO AX GF GP MF MQ RE YT CH GB'
+  ).split(' '),
+);
+
+/** Google answers 429 over its limits. The SDK retries, then wraps the last answer in `lastError`. */
+function isOverQuota(error: unknown): boolean {
+  const e = error as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null;
+  return e?.statusCode === 429 || e?.lastError?.statusCode === 429;
+}
+
+/**
  * Report a failed generation to Sentry, if it is configured. Sends only the error's type and
  * status: the provider's message and request can hold the prompt, the image or a key.
  */
@@ -626,6 +644,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // Vercel sets this header; it is absent in local development.
+  if (PAID_TIER_ONLY_COUNTRIES.has(String(req.headers['x-vercel-ip-country']))) {
+    return res.status(451).json({
+      error: 'Trace cannot make new components in your country. The saved examples still work.',
+    });
   }
 
   // Best-effort per-IP throttle on the paid endpoint before any model work.
@@ -692,8 +717,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     console.error('[api/generate] generation failed:', detail);
     await reportFailure(error);
-    // Retrying cannot help here, so do not suggest it.
-    if (/credits are depleted/i.test(detail)) {
+    // Out of credit, or over the free tier's request limit.
+    if (/credits are depleted/i.test(detail) || isOverQuota(error)) {
       return res.status(503).json({
         error: 'Trace cannot make new components right now. The saved examples still work.',
       });
