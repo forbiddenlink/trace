@@ -10,6 +10,12 @@ const sentry = vi.hoisted(() => ({
   flush: vi.fn().mockResolvedValue(true),
 }));
 vi.mock('@sentry/node', () => sentry);
+// The real esbuild does not load under jsdom, which would skip the compile check.
+vi.mock('esbuild', () => ({
+  transform: async (code: string) => {
+    if (code === 'function (') throw new Error('Unexpected end of file');
+  },
+}));
 
 import handler from '../../api/generate';
 import { friendlyError } from '../components/ScreenshotStudio.logic';
@@ -47,6 +53,7 @@ describe('POST /api/generate', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubEnv('VITE_SENTRY_DSN', 'https://key@example.com/1');
     sentry.captureException.mockClear();
     sentry.flush.mockClear();
@@ -85,6 +92,37 @@ describe('POST /api/generate', () => {
     expect(res.body).toEqual({
       error: 'Trace cannot make new components right now. The saved examples still work.',
     });
+  });
+
+  it('uses the second model when the first is overloaded, and keeps it for repairs', async () => {
+    const overloaded = Object.assign(new Error('high demand'), { statusCode: 503 });
+    const broken = { output: { detections: [], jsx: 'function (', componentsUsed: [], notes: '' } };
+    generateText.mockRejectedValueOnce(overloaded).mockResolvedValueOnce(broken);
+    const res = await post({ imageDataUrl: image });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ jsx, repairs: 1 });
+    expect(generateText.mock.calls.map(([call]) => call.model)).toEqual([
+      'gemini-3.6-flash',
+      'gemini-4-hydrogen',
+      'gemini-4-hydrogen',
+    ]);
+    expect(generateText.mock.calls[1][0].providerOptions.google.thinkingConfig).toEqual({
+      thinkingLevel: 'low',
+    });
+  });
+
+  it('says new traces are paused when every model is overloaded', async () => {
+    generateText.mockRejectedValue(Object.assign(new Error('high demand'), { statusCode: 503 }));
+    const res = await post({ imageDataUrl: image });
+    expect(res.status).toBe(503);
+    expect(generateText).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not try the second model for other failures', async () => {
+    generateText.mockRejectedValue(Object.assign(new Error('bad request'), { statusCode: 400 }));
+    const res = await post({ imageDataUrl: image });
+    expect(res.status).toBe(500);
+    expect(generateText).toHaveBeenCalledTimes(1);
   });
 
   it.each(['DE', 'NO', 'CH', 'GB'])('sends nothing to Google for a visitor in %s', async (country) => {
