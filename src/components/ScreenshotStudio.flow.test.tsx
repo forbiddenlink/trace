@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const listeners = vi.hoisted(() => new Set<(msg: unknown) => void>());
+
 // A stand-in sandbox: a real one needs a bundler iframe. It keeps the one behavior these
 // tests rely on, which is that edits live in the sandbox and not in the props passed in.
 vi.mock('@codesandbox/sandpack-react', async () => {
@@ -37,7 +39,11 @@ vi.mock('@codesandbox/sandpack-react', async () => {
     UnstyledOpenInCodeSandboxButton: () => null,
     useSandpack: () => ({
       sandpack: { files: React.useContext(Ctx).files },
-      listen: () => () => {},
+      // Like the real one, `listen` is a new function after the sandbox changes.
+      listen: (fn: (msg: unknown) => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
     }),
   };
 });
@@ -207,6 +213,25 @@ describe('studio keeps the user’s work', () => {
     );
     render(<ScreenshotStudio />);
     expect((await editor()).value).toBe('my edit');
+  });
+
+  it('keeps the accessibility score after the time limit for the check has passed', async () => {
+    window.sessionStorage.setItem(
+      'trace-current',
+      JSON.stringify({ imageUrl: PNG, result: component('original'), code: 'original' }),
+    );
+    render(<ScreenshotStudio />);
+    await editor();
+    vi.useFakeTimers();
+    try {
+      const line = '__TRACE_A11Y__' + JSON.stringify({ type: 'trace-a11y', violations: [], passes: 5 });
+      act(() => [...listeners].forEach((fn) => fn({ type: 'console', log: [{ data: [line] }] })));
+      expect(screen.getByLabelText('Accessibility score 100 out of 100')).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(20_000));
+      expect(screen.getByLabelText('Accessibility score 100 out of 100')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('traces a file dropped outside the drop area', async () => {

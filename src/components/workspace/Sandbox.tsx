@@ -112,8 +112,6 @@ function A11yScore({
   }
 
   useEffect(() => {
-    let settled = false;
-
     // The in-iframe runner reports via console.log, which Sandpack relays to the parent.
     const unsubscribe = listen((msg) => {
       if (msg.type !== 'console' || !('log' in msg)) return;
@@ -122,7 +120,6 @@ function A11yScore({
       for (const entry of logs) {
         const parsed = parseA11yConsoleLog(entry?.data);
         if (!parsed) continue;
-        settled = true;
         if (parsed.kind === 'result') {
           setState({
             phase: 'ready',
@@ -138,9 +135,11 @@ function A11yScore({
     // If nothing arrives, axe failed to load/run — don't hang. The in-iframe runner
     // injects axe from a CDN and polls up to ~10s for it, plus the post-mount delay and
     // a one-shot retry, so give it 15s before declaring the check unavailable. Keyed to
-    // `jsx`, so this timer resets on every new generation.
+    // `jsx`, so this timer resets on every new generation. Sandpack also replaces `listen`
+    // while it starts up, which restarts this timer after a result may have arrived, so it
+    // only ends a check that is still waiting.
     const timeout = window.setTimeout(() => {
-      if (!settled) setState({ phase: 'unavailable' });
+      setState((prev) => (prev.phase === 'pending' ? { phase: 'unavailable' } : prev));
     }, 15000);
 
     return () => {
