@@ -423,8 +423,11 @@ const MAX_OUTPUT_TOKENS = 16000;
  */
 const THINKING_BUDGET = 2048;
 
-/** Tried in order. The free tier covers both, and Google limits and overloads each one separately. */
-const DEFAULT_MODELS = ['gemini-3.6-flash', 'gemini-4-hydrogen'];
+/** Tried in order. The free tier covers all three, and Google limits and overloads each one separately. */
+const DEFAULT_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+
+/** An overloaded model can take minutes to answer, so each one gets this long. */
+const MODEL_TIMEOUT_MS = 45_000;
 
 /** Gemini 4 takes a thinking level instead of a token budget. */
 function thinkingConfigFor(modelId: string) {
@@ -518,6 +521,7 @@ export async function generateFromScreenshot(
     const { output } = await generateText({
       model: google(modelId),
       maxRetries,
+      abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
       output: Output.object({ schema: genSchema }),
       temperature: 0.2,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
@@ -632,10 +636,15 @@ const PAID_TIER_ONLY_COUNTRIES = new Set(
 
 /**
  * Google answers 429 over its limits and 503 when a model is overloaded. When the SDK retries,
- * it wraps the last answer in `lastError`.
+ * it wraps the last answer in `lastError`. A model that ran out of time counts as busy too.
  */
 function isBusy(error: unknown): boolean {
-  const e = error as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null;
+  const e = error as {
+    name?: unknown;
+    statusCode?: unknown;
+    lastError?: { statusCode?: unknown };
+  } | null;
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return true;
   const status = e?.statusCode ?? e?.lastError?.statusCode;
   return status === 429 || status === 503;
 }
