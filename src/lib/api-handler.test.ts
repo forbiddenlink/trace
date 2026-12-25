@@ -78,7 +78,7 @@ describe('POST /api/generate', () => {
 
   it('says new traces are paused when the free tier limit is reached', async () => {
     generateText.mockRejectedValue(
-      new Error('Failed after 3 attempts. Last error: You exceeded your current quota, see secret'),
+      Object.assign(new Error('Failed after 3 attempts. secret'), { lastError: { statusCode: 429 } }),
     );
     const res = await post({ imageDataUrl: image });
     expect(res.status).toBe(503);

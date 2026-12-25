@@ -598,6 +598,12 @@ const PAID_TIER_ONLY_COUNTRIES = new Set(
   ).split(' '),
 );
 
+/** Google answers 429 over its limits. The SDK retries, then wraps the last answer in `lastError`. */
+function isOverQuota(error: unknown): boolean {
+  const e = error as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null;
+  return e?.statusCode === 429 || e?.lastError?.statusCode === 429;
+}
+
 /**
  * Report a failed generation to Sentry, if it is configured. Sends only the error's type and
  * status: the provider's message and request can hold the prompt, the image or a key.
@@ -712,7 +718,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error('[api/generate] generation failed:', detail);
     await reportFailure(error);
     // Out of credit, or over the free tier's request limit.
-    if (/credits are depleted|exceeded your current quota/i.test(detail)) {
+    if (/credits are depleted/i.test(detail) || isOverQuota(error)) {
       return res.status(503).json({
         error: 'Trace cannot make new components right now. The saved examples still work.',
       });
