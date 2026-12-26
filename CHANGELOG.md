@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.1](https://github.com/forbiddenlink/trace/compare/v1.3.0...v1.3.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* keep the accessibility score on screen ([#173](https://github.com/forbiddenlink/trace/issues/173)) ([026f8c6](https://github.com/forbiddenlink/trace/commit/026f8c6dd95c14fb66a9489a2df6e5d100978a0f))
+* move on when a Gemini model takes too long ([#172](https://github.com/forbiddenlink/trace/issues/172)) ([13b2b78](https://github.com/forbiddenlink/trace/commit/13b2b78504aecc41e83aac8f16359eb76e9d262b))
+* use a second Gemini model when the first is busy ([#170](https://github.com/forbiddenlink/trace/issues/170)) ([4b30182](https://github.com/forbiddenlink/trace/commit/4b30182df5b4ecf82733244d153d61ef6488329b))
+
 ## [1.3.0](https://github.com/forbiddenlink/trace/compare/v1.2.0...v1.3.0) (2026-12-25)
 
 
