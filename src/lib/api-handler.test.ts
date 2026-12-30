@@ -201,6 +201,19 @@ describe('POST /api/generate', () => {
     expect(sentry.flush).toHaveBeenCalledOnce();
   });
 
+  it('reports the provider status when every retry failed', async () => {
+    generateText.mockRejectedValue(
+      Object.assign(new Error('Failed after 3 attempts. secret project abc'), {
+        name: 'AI_RetryError',
+        lastError: { statusCode: 429 },
+      }),
+    );
+    await post({ imageDataUrl: image });
+    const reported = sentry.captureException.mock.calls[0][0] as Error;
+    expect(reported.message).toBe('Generation failed: AI_RetryError 429');
+    expect(`${reported.stack}${String(reported.cause)}`).not.toContain('abc');
+  });
+
   it('does not report a bad upload', async () => {
     await post({ imageDataUrl: `data:image/svg+xml;base64,${btoa('<svg/>')}` });
     expect(sentry.captureException).not.toHaveBeenCalled();
