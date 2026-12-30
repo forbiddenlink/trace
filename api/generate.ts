@@ -634,18 +634,20 @@ const PAID_TIER_ONLY_COUNTRIES = new Set(
   ).split(' '),
 );
 
+/** The provider's HTTP status. A retry error keeps it on `lastError`. */
+function statusOf(error: unknown): unknown {
+  const e = error as { statusCode?: unknown; lastError?: { statusCode?: unknown } } | null;
+  return e?.statusCode ?? e?.lastError?.statusCode;
+}
+
 /**
  * Google answers 429 over its limits and 503 when a model is overloaded. When the SDK retries,
  * it wraps the last answer in `lastError`. A model that ran out of time counts as busy too.
  */
 function isBusy(error: unknown): boolean {
-  const e = error as {
-    name?: unknown;
-    statusCode?: unknown;
-    lastError?: { statusCode?: unknown };
-  } | null;
-  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return true;
-  const status = e?.statusCode ?? e?.lastError?.statusCode;
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === 'TimeoutError' || name === 'AbortError') return true;
+  const status = statusOf(error);
   return status === 429 || status === 503;
 }
 
@@ -662,7 +664,7 @@ async function reportFailure(error: unknown): Promise<void> {
     sentryReady = true;
   }
   const name = error instanceof Error ? error.name : 'Error';
-  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  const status = statusOf(error);
   Sentry.captureException(
     new Error(`Generation failed: ${name}${typeof status === 'number' ? ` ${status}` : ''}`),
   );
