@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.2](https://github.com/forbiddenlink/trace/compare/v1.3.1...v1.3.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** raise tar floor to patched 8.1.9 ([#174](https://github.com/forbiddenlink/trace/issues/174)) ([949595a](https://github.com/forbiddenlink/trace/commit/949595afa58f3ee7c393465380cc1d04bf06a54a))
+* **errors:** report the provider status after failed retries ([#176](https://github.com/forbiddenlink/trace/issues/176)) ([5725925](https://github.com/forbiddenlink/trace/commit/5725925dec71791864293f9b7e176db97186aa47))
+
 ## [1.3.1](https://github.com/forbiddenlink/trace/compare/v1.3.0...v1.3.1) (2026-12-25)
 
 
