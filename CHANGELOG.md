@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.3](https://github.com/forbiddenlink/trace/compare/v1.3.2...v1.3.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** raise the glob, minimatch and tar security floors ([#179](https://github.com/forbiddenlink/trace/issues/179)) ([35cc77a](https://github.com/forbiddenlink/trace/commit/35cc77aa2ec78d1da8bb6bd75fd0aaea7c1dc18e))
+
 ## [1.3.2](https://github.com/forbiddenlink/trace/compare/v1.3.1...v1.3.2) (2026-12-30)
 
 
