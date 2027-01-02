@@ -3,6 +3,10 @@
   "extends": [
     "config:recommended"
   ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": false
+  },
   "packageRules": [
     {
       "matchUpdateTypes": [
