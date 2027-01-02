@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.4](https://github.com/forbiddenlink/trace/compare/v1.3.3...v1.3.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** raise the glob floor to the patched major 15 ([#181](https://github.com/forbiddenlink/trace/issues/181)) ([1da4681](https://github.com/forbiddenlink/trace/commit/1da46818acd8b7a117cb5f2f9150b2f93bfcf31a))
+
 ## [1.3.3](https://github.com/forbiddenlink/trace/compare/v1.3.2...v1.3.3) (2027-01-02)
 
 
